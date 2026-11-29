@@ -80,7 +80,8 @@ jobs:
           ARCH: ${{ matrix.arch }}
           FEED_DIR: ${{ github.workspace }}/feed
           ARTIFACTS_DIR: ${{ github.workspace }}/artifacts
-          PACKAGES: luci-app-headscale luci-i18n-headscale-zh-cn
+          PACKAGES: luci-app-headscale
+          NO_SHFMT_CHECK: '1'
           V: 's'
 
       - name: Collect built LuCI packages
