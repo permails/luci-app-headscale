@@ -65,11 +65,26 @@ jobs:
           path: feed/luci-app-headscale
           fetch-depth: 0
 
-      - name: Checkout companion openwrt-headscale dependency
-        uses: actions/checkout@v4
-        with:
-          repository: permails/openwrt-headscale
-          path: feed/headscale
+      - name: Create lightweight headscale stub for dependency resolution
+        run: |
+          mkdir -p feed/headscale
+          cat << 'EOF' > feed/headscale/Makefile
+          include $(TOPDIR)/rules.mk
+          PKG_NAME:=headscale
+          PKG_VERSION:=0.29.2
+          PKG_RELEASE:=3
+          include $(INCLUDE_DIR)/package.mk
+          define Package/headscale
+            SECTION:=net
+            CATEGORY:=Network
+            TITLE:=Headscale stub for LuCI CI dependency resolution
+          endef
+          define Build/Compile
+          endef
+          define Package/headscale/install
+          endef
+          $(eval $(call BuildPackage,headscale))
+          EOF
 
       - name: Prepare build directories
         run: mkdir -p artifacts
