@@ -1,107 +1,66 @@
 # luci-app-headscale
 
-OpenWrt LuCI modern management application for the [Headscale](https://github.com/juanfont/headscale) control server.
+OpenWrt LuCI management application for the [Headscale](https://github.com/juanfont/headscale) control server, powered by the companion [`openwrt-headscale`](https://github.com/permails/openwrt-headscale) daemon package.
 
-`luci-app-headscale` provides a fully integrated, high-performance web interface designed for network engineers and system administrators to manage self-hosted Tailscale control networks directly from OpenWrt routers.
-
-> **IMPORTANT: Storage & Flash Endurance Advisory**
->
-> Headscale operates on an embedded SQLite database engine with frequent write cycles for node state synchronization, peer heartbeat updates, and pre-auth token tracking. Continuous database I/O may accelerate the wear on onboard SPI NOR / NAND flash with limited write cycles.
->
-> **Recommended Deployment Targets:**
-> * **x86_64 / ARM64 Soft Routers & Mini PCs** with SSD / NVMe / eMMC storage.
-> * **Routers with External Storage**: USB flash drives, external SSDs, or conventional HDDs.
-> * Devices configured to store Headscale databases and runtime vaults on persistent, wear-leveled external mount points.
+> **Required Backend Package:** This LuCI application manages UCI configuration, `ubus` RPC actions, and the Web UI for [`openwrt-headscale`](https://github.com/permails/openwrt-headscale) (`+headscale`), which provides the `headscale` binary, `procd` init lifecycle, `config.yaml` generator, and hardware storage detection / RAM flash-protection engine.
 
 ---
 
 ## Overview & Architecture
 
-`luci-app-headscale` integrates seamlessly with OpenWrt's native UCI configuration system, the LuCI JavaScript runtime (`luci-static/resources/view`), and OpenWrt's RPC daemon (`rpcd`).
+Designed for OpenWrt 24.10 / 25.x+ (`apk` and `opkg` compatible) using LuCI client-side JS views, static CSS preloaded in `<head>` via `menu.d` (zero unstyled flash / FOUC), and a native `ucode` RPCD backend.
 
 ```
-+------------------------------------------------------------------+
-|                    Client Browser (LuCI JS)                      |
-| (Native Views: Overview, Settings, Nodes, Users, AuthKeys, ACL)  |
-+---------------------------------+--------------------------------+
-                                  | ubus JSON-RPC
-                                  v
-+------------------------------------------------------------------+
-|                    OpenWrt RPCD (`luci.headscale`)               |
-|      (/usr/libexec/rpcd/luci.headscale & libubox/jshn)           |
-+-------------------+------------------------------+---------------+
-                    |                              |
-                    v                              v
-     +------------------------------+   +--------------------+
-     |      Headscale Daemon        |   |   OpenWrt Procd    |
-     | (CLI / SQLite DB / Socket)   |   |   /etc/init.d/     |
-     +------------------------------+   +--------------------+
-                    |
-                    v
-     +------------------------------+
-     |   Persistent Key Vault       |
-     |   (/etc/headscale/vault.db)  |
-     +------------------------------+
++-----------------------------------------------------------------------+
+|                    Client Browser (LuCI JS + CSS)                     |
+|   Views: Overview, Settings, Nodes, Users, PreAuthKeys, ACL, Log      |
++----------------------------------+------------------------------------+
+                                   | ubus JSON-RPC
+                                   v
++-----------------------------------------------------------------------+
+|               OpenWrt RPCD (`luci.headscale` via ucode)               |
+|           (/usr/share/rpcd/ucode/headscale.uc & acl.d JSON)           |
++--------------------+-------------------------------+------------------+
+                     |                               |
+                     v                               v
++---------------------------------------+   +---------------------------+
+|         openwrt-headscale             |   |      OpenWrt Procd        |
+| /etc/init.d/headscale & headscale.sh  |   |   & Firewall4 (nftables)  |
+| (Storage Probe, RAM/Direct Sync, CLI) |   |   (/etc/config/firewall)  |
++--------------------+------------------+   +---------------------------+
+                     |
+        +------------+------------+
+        v                         v
++-------------------+   +-------------------------------+
+| Persistent Vault  |   |     SQLite Database           |
+| /etc/headscale/   |   |  RAM (/tmp) <-> Persist Disk  |
+|     vault.db      |   |  (managed by openwrt-headscale)|
++-------------------+   +-------------------------------+
 ```
 
 ---
 
 ## Key Features
 
-### 1. 100% Native OpenWrt Lifecycle & Transaction Model
-* **UCI State Machine Compliance**: Full support for OpenWrt staging, rollback, and transaction lifecycles (`handleSave`, `handleSaveApply`, `handleReset`).
-* **ComboButton Integration**: Uses OpenWrt's standard "Save & Apply", "Save", and "Reset" action controls. Changes are cached into `/tmp/.uci/` with real-time unsaved changes badge indicators before committing.
-* **Non-Blocking Execution**: Asynchronous `ubus` background invocation prevents UI freezing during long-running tasks.
+### 1. Native `ucode` RPCD Backend & Direct RPC Operations
+- **`ucode` Service Object (`luci.headscale`)**: Replaces legacy shell RPCD scripts with `/usr/share/rpcd/ucode/headscale.uc` (`rpcd-mod-ucode`), enforcing strict `read` / `write` `acl.d` permission separation and non-blocking execution with timeouts.
+- **Immediate Cluster Actions**: Node, User, Pre-Auth Key, and ACL edits execute immediately via `ubus` RPC against the live Headscale daemon, while **Settings** uses standard OpenWrt UCI `Save & Apply`.
 
-### 2. Comprehensive Service Status & Telemetry
-* Real-time monitoring of Headscale daemon runtime status, process PID, memory footprint, and listening socket bindings (`HTTP`, `gRPC`, `STUN`).
-* Live network interface detection and assigned IP prefixes (IPv4 CGNAT `100.64.0.0/10` and IPv6 ULA `fd7a:115c:a1e0::/48`).
-* Aggregated metrics for total registered users, active/online nodes, and valid pre-auth keys.
+### 2. Flash Protection & Smart Storage Integration (`openwrt-headscale`)
+- Integrates with [`openwrt-headscale`](https://github.com/permails/openwrt-headscale)'s `/usr/share/headscale/headscale.sh probe` and `/etc/init.d/headscale sync_db` (with graceful fallback when paired with older daemon versions).
+- **Automatic Hardware Media Awareness**: Displays detected underlying media in **Overview → Database Storage** and **Settings → Database & Storage**:
+  - **Embedded Flash (`UBIFS` / `JFFS2` / `MTD`) & SD/TF Cards**: Automatically operated by `openwrt-headscale` in **Aggressive RAM Mode** (`/tmp/headscale/db.sqlite` in `tmpfs`), preventing heartbeat wear while keeping atomic `.tmp` + `.bak` snapshots.
+  - **Built-in eMMC, USB Storage, & HDD / SSD / NVMe**: Automatically operated in **Direct Disk I/O Mode**.
+- **One-Click & Auto Persistence**: Provides manual **Sync Database Now** controls in the UI, customizable `sqlite_path` (e.g., `/mnt/sda1/headscale/db.sqlite`), `storage_mode` override (`Auto Detect` / `Aggressive RAM Mode` / `Direct Disk I/O`), and automatic post-mutation persistence after creating/modifying users, keys, or nodes.
 
-### 3. Deep UCI Configuration Management
-* Fine-grained control over core daemon parameters:
-  * Server listen address and port (`0.0.0.0:8188`).
-  * Server URL (`server_url`) for client registration endpoints.
-  * Embedded DERP / STUN server configuration (`stun_listen_addr`).
-  * IP allocation prefix definitions for dual-stack operation.
-  * DNS & MagicDNS configuration, base domain naming, and custom upstream nameservers.
-  * Ephemeral node expiration timeouts and gRPC listen interfaces.
-* Automatic generation of compliant `/etc/headscale/config.yaml` from UCI parameters via `/etc/init.d/headscale` (owned by the companion [`openwrt-headscale`](https://github.com/permails/openwrt-headscale) daemon package, which also provides the persistent daemon log and staging-option cleanup in its procd `reload_service`).
+### 3. Unified Pearl-White Design System & Zero-FOUC Loading
+- Static stylesheet [`headscale.css`](htdocs/luci-static/resources/headscale.css) injected directly in `<head>` via `menu.d` `"css"` entries with responsive breakpoints, light/dark CSS variables, inline semantic status banners, and full `zh_Hans` localization.
 
-### 4. Machine & Node Management
-* Tabular node monitoring with real-time connectivity status (online/offline indicators based on last-seen timestamps).
-* Dynamic IP allocation inspection (IPv4 and IPv6 Tailscale addresses).
-* Inline node renaming and user/namespace re-assignment.
-* Subnet routing inspection and route toggling (e.g., enabling advertised LAN routes and exit nodes).
-* Node expiration inspection and force-expiry/removal actions.
-
-### 5. Multi-Tenant User Management
-* User (namespace) CRUD operations with duplicate detection and validation.
-* Real-time user node count aggregation and creation timestamps.
-* Transactional deletion with automatic safety checks.
-
-### 6. Pre-Authentication Keys & Persistent Key Vault
-* Support for creating single-use, reusable, and ephemeral pre-authentication keys with custom TTL (e.g., `24h`, `720h`, `8760h`).
-* **Persistent Key Vault (`/etc/headscale/vault.db`)**:
-  * Headscale's upstream database stores only SHA-256 hashes of generated keys, obscuring plaintext tokens upon reload.
-  * `luci-app-headscale` maintains a secure local vault that preserves full 80-character plaintext tokens and full enrollment commands.
-  * Enables one-click clipboard copying of keys and complete CLI join commands at any time without accessing CLI logs or databases.
-* One-click key revocation and expiration management.
-
-### 7. ACL & Access Policy Management
-* Integrated ACL editor supporting HuJSON / JSON policy definitions.
-* Direct synchronization with Headscale's policy engine.
-
-### 8. Real-time Service Logging
-* Live log streamer reading directly from OpenWrt's system log buffer (`logread`).
-* Tail filtering, log clear, and log download functionality.
-
-### 9. Interactive Client Onboarding Guide
-* Built-in configuration guide providing copy-paste commands and configuration profiles for:
-  * Linux (`tailscale up --login-server ...`)
-  * macOS (Tailscale App standalone profile configuration)
-  * Windows (Registry overrides and CLI parameters)
-  * iOS and Android client connections
+### 4. Full Headscale Control Plane Management
+- **Overview**: Service controls (`Start` / `Stop` / `Restart`), cluster metrics, LAN/WAN URLs, live WAN firewall (`fw4` / `fw3`) rule probing & one-click toggle, and storage sync status.
+- **Settings**: Tabbed UCI configuration for General, IP Allocation (`v4`/`v6`), MagicDNS, Embedded & Public DERP Relays, TLS Certificates (`uhttpd`/`nginx` auto-detection), and Database & Storage.
+- **Nodes, Users & Pre-Auth Keys**: Live node telemetry, inline rename, subnet/exit-node route approval, expiry/deletion, user namespace CRUD, and an isolated `/etc/headscale/vault.db` (`0600`) retaining full plaintext pre-auth tokens and enrollment commands.
+- **ACL Policy, Logs & Setup Guide**: HuJSON visual policy editor + raw syntax validation (`headscale policy check`), daemon log viewer (`/var/log/headscale/headscale.log` with `logread` fallback), and multi-platform client onboarding instructions.
 
 ---
 
@@ -109,36 +68,40 @@ OpenWrt LuCI modern management application for the [Headscale](https://github.co
 
 ```
 luci-app-headscale/
-├── Makefile                                       # OpenWrt package build recipe
-├── htdocs/luci-static/resources/view/headscale/    # LuCI JavaScript views
-│   ├── acls.js                                    # ACL policy management view
-│   ├── guide.js                                   # Client onboarding guide view
-│   ├── log.js                                     # Real-time daemon log viewer
-│   ├── nodes.js                                   # Node/machine management view
-│   ├── overview.js                                # System telemetry & summary view
-│   ├── preauthkeys.js                             # Pre-auth key & vault view
-│   ├── settings.js                                # Daemon UCI configuration view
-│   └── users.js                                   # Multi-tenant user management view
-├── po/zh_Hans/headscale.po                        # Simplified Chinese translations
+├── Makefile                                       # OpenWrt LuCI package recipe
+├── htdocs/luci-static/resources/
+│   ├── headscale.css                              # Shared scoped stylesheet (preloaded in <head>)
+│   ├── headscale_ui.js                            # Shared UI helpers, DOM formatters & CSS fallback
+│   └── view/headscale/                            # LuCI JavaScript views
+│       ├── overview.js                            # Telemetry, service control, firewall & storage status
+│       ├── settings.js                            # UCI settings & Database/Storage tab
+│       ├── nodes.js                               # Node management & route approval
+│       ├── users.js                               # User namespace CRUD
+│       ├── preauthkeys.js                         # Pre-auth key creation & plaintext vault
+│       ├── acls.js                                # Visual & Raw HuJSON ACL editor
+│       ├── log.js                                 # Real-time daemon log viewer
+│       └── guide.js                               # Client onboarding guide
+├── po/
+│   ├── templates/headscale.pot                    # Translation template
+│   └── zh_Hans/headscale.po                       # Simplified Chinese translations
 └── root/
-    └── usr/
-        ├── libexec/rpcd/luci.headscale            # Backend RPCD provider script
-        └── share/
-            ├── rpcd/acl.d/luci-app-headscale.json # Ubus ACL permissions schema
-            └── luci/menu.d/luci-app-headscale.json # LuCI navigation menu definition
+    ├── etc/uci-defaults/80_luci-app-headscale     # UCI option migration on upgrade/install
+    └── usr/share/
+        ├── luci/menu.d/luci-app-headscale.json    # LuCI routes & static CSS declarations
+        └── rpcd/
+            ├── acl.d/luci-app-headscale.json      # Split read/write ubus & file ACLs
+            └── ucode/headscale.uc                 # ucode RPCD backend (`luci.headscale`)
 ```
 
 ---
 
 ## Dependencies & Requirements
 
-* **Target System**: OpenWrt 21.02, 22.03, 23.05, 24.10, or SNAPSHOT.
-* **Core Packages**:
-  * `headscale` (v0.22.x - v0.29.x+)
-  * `luci-base`
-  * `rpcd`
-  * `rpcd-mod-file`
-  * `jshn`
+- **Target System**: OpenWrt 24.10 / 25.x / SNAPSHOT (works with both `apk` and `opkg`).
+- **Package Dependencies (`LUCI_DEPENDS`)**:
+  - `headscale` (from companion repo [`openwrt-headscale`](https://github.com/permails/openwrt-headscale))
+  - `luci-base`
+  - `rpcd-mod-ucode`
 
 ---
 
@@ -146,78 +109,57 @@ luci-app-headscale/
 
 ### Building from OpenWrt SDK / Buildroot
 
-1. Clone the repository into your OpenWrt source tree package directory:
+1. Clone both repositories into your OpenWrt source tree:
    ```bash
    cd /path/to/openwrt
+   git clone https://github.com/permails/openwrt-headscale.git package/headscale
    git clone https://github.com/permails/luci-app-headscale.git package/luci-app-headscale
    ```
 
-2. Update feeds and select the package in `menuconfig`:
+2. Update feeds and select both packages in `menuconfig`:
    ```bash
    ./scripts/feeds update -a
    ./scripts/feeds install -a
    make menuconfig
    ```
-   Navigate to:
-   ```
-   LuCI --->
-     3. Applications --->
-       <*> luci-app-headscale....... LuCI Support for Headscale Control Server
-   ```
+   Select:
+   - `Network -> VPN -> headscale` (`<*>`)
+   - `LuCI -> 3. Applications -> luci-app-headscale` (`<*>`)
 
-3. Compile the package:
+3. Compile:
    ```bash
+   make package/headscale/compile V=s
    make package/luci-app-headscale/compile V=s
    ```
 
 ### Manual Installation on Target Device
 
-Transfer the compiled `.ipk` package to your router and install via `opkg`:
+Install `headscale` first (or together) on OpenWrt via `apk` or `opkg`:
 
 ```bash
-opkg update
-opkg install luci-app-headscale_*.ipk
+# OpenWrt 25.x+ (apk)
+apk add --allow-untrusted headscale-*.apk luci-app-headscale-*.apk
+
+# OpenWrt 24.10 and earlier (opkg)
+opkg install headscale_*.ipk luci-app-headscale_*.ipk
+
 /etc/init.d/rpcd restart
-rm -rf /tmp/luci-indexcache /tmp/luci-modulecache
+rm -rf /tmp/luci-indexcache.* /tmp/luci-modulecache/*
 ```
 
 ---
 
-## Default Configuration Example (`/etc/config/headscale`)
+## Security & Persistence
 
-```uci
-config headscale 'server'
-	option enabled '1'
-	option server_url 'http://192.168.1.1:8188'
-	option listen_addr '0.0.0.0:8188'
-	option metrics_listen_addr '0.0.0.0:9090'
-	option stun_listen_addr '0.0.0.0:3478'
-	option base_domain 'example.net'
-	option ip_prefix_v4 '100.64.0.0/10'
-	option ip_prefix_v6 'fd7a:115c:a1e0::/48'
-	option magic_dns '1'
-```
+- **Key Vault Isolation**: `/etc/headscale/vault.db` is created with `0600` permissions (readable only by `root`).
+- **RPC Protection**: All `luci.headscale` methods are guarded by `/usr/share/rpcd/acl.d/luci-app-headscale.json`.
+- **Flash Endurance**: When running with [`openwrt-headscale`](https://github.com/permails/openwrt-headscale), routers on embedded flash or SD/TF cards default to RAM execution (`/tmp/headscale/db.sqlite`) with atomic persistent snapshots, avoiding continuous flash wear.
 
 ---
 
-## Security Considerations
+## Author, Companion Repo & License
 
-* **Key Vault Isolation**: `/etc/headscale/vault.db` is readable only by the `root` user and the `rpcd` service context.
-* **RPC Protection**: All remote procedure calls are protected by OpenWrt's standard ubus ACL policies located in `/usr/share/rpcd/acl.d/luci-app-headscale.json`.
-
----
-
-## License
-
-Licensed under the Apache License, Version 2.0 (the "License"). You may obtain a copy of the License at:
-
-```
-http://www.apache.org/licenses/LICENSE-2.0
-```
-
----
-
-## Author & Maintainer
-
-* **Author**: permails <logo@permails.com>
-* **Repository**: [https://github.com/permails/luci-app-headscale](https://github.com/permails/luci-app-headscale)
+- **Author & Maintainer**: permails <logo@permails.com>
+- **Companion Daemon Package**: [`openwrt-headscale`](https://github.com/permails/openwrt-headscale)
+- **Repository**: [https://github.com/permails/luci-app-headscale](https://github.com/permails/luci-app-headscale)
+- **License**: Apache License, Version 2.0 (`Apache-2.0`)

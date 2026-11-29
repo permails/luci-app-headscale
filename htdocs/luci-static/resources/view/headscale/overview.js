@@ -43,6 +43,12 @@ var callSetFirewall = rpc.declare({
 	params: [ 'enabled', 'port', 'stun_port' ]
 });
 
+var callSyncDb = rpc.declare({
+	object: 'luci.headscale',
+	method: 'sync_db',
+	expect: { }
+});
+
 var callServiceAction = rpc.declare({
 	object: 'luci.headscale',
 	method: 'service_action',
@@ -276,6 +282,7 @@ return view.extend({
 
 				actionInProgress = false;
 				refreshSummaryUI();
+				renderDetailRows();
 
 				if (act === 'stop') {
 					statusNote.show(_('Headscale service stopped.'), 'info', 4500);
@@ -287,6 +294,7 @@ return view.extend({
 			}).catch(function(err) {
 				actionInProgress = false;
 				refreshSummaryUI();
+				renderDetailRows();
 				statusNote.error(headscale_ui.cleanError(err), true);
 			});
 		}
@@ -388,66 +396,115 @@ return view.extend({
 			])
 		]);
 
-		headscale_ui.setTableRows(detailTable, [
-			[
-				E('strong', {}, [ _('LAN Server URL') ]),
-				E('code', { 'class': 'hs-code' }, [ lanUrl ]),
-				E('span', { 'class': 'hs-muted' }, [ _('For devices connecting within home/office local LAN.') ]),
-				{
+		function renderDetailRows() {
+			var stStorage = status.storage || {};
+			var stFmt = headscale_ui.formatStorageSummary(stStorage);
+			var syncActionEl = '';
+			if (stFmt.isRam && stStorage.runtime_exists) {
+				syncActionEl = {
 					cls: 'cbi-section-actions right',
 					el: E('div', { 'class': 'hs-actions-wrap' }, [
 						E('button', {
 							'class': 'btn cbi-button cbi-button-neutral',
 							'click': function(ev) {
-								headscale_ui.copyText(lanUrl, statusNote, _('LAN Server URL copied to clipboard.'), ev.currentTarget);
+								var btn = ev.currentTarget;
+								btn.disabled = true;
+								btn.textContent = _('Syncing...');
+								callSyncDb().then(function(res) {
+									if (res && res.code != null && res.code !== 0)
+										throw new Error(res.message || _('Failed to sync database.'));
+									if (res && res.storage)
+										status.storage = res.storage;
+									renderDetailRows();
+									statusNote.show(_('RAM database synced safely to persistent storage.'), 'ok', 4500);
+								}).catch(function(err) {
+									btn.disabled = false;
+									btn.textContent = _('Sync DB');
+									statusNote.error(headscale_ui.cleanError(err), true);
+								});
 							}
-						}, [ _('Copy URL') ])
+						}, [ _('Sync DB') ])
 					])
-				}
-			],
-			[
-				E('strong', {}, [ _('WAN / Public Server URL') ]),
-				E('code', { 'class': 'hs-code' }, [ wanUrl ]),
-				E('span', { 'class': 'hs-muted' }, [ _('For remote mobile devices via DDNS or Public IP (configure in Settings tab).') ]),
-				{
-					cls: 'cbi-section-actions right',
-					el: E('div', { 'class': 'hs-actions-wrap' }, [
-						E('button', {
-							'class': 'btn cbi-button cbi-button-neutral',
-							'click': function(ev) {
-								headscale_ui.copyText(wanUrl, statusNote, _('WAN Server URL copied to clipboard.'), ev.currentTarget);
-							}
-						}, [ _('Copy URL') ])
-					])
-				}
-			],
-			[
-				E('strong', {}, [ _('Listen Address') ]),
-				E('code', { 'class': 'hs-code' }, [ listenAddr ]),
-				E('span', { 'class': 'hs-muted' }, [ _('HTTP coordination bind address') ]),
-				{ cls: 'cbi-section-actions hs-muted', el: '' }
-			],
-			[
-				E('strong', {}, [ _('MagicDNS Base Domain') ]),
-				E('code', { 'class': 'hs-code' }, [ baseDomain ]),
-				E('span', { 'class': 'hs-muted' }, [ _('Internal mesh DNS suffix') ]),
-				{ cls: 'cbi-section-actions hs-muted', el: '' }
-			],
-			[
-				E('strong', {}, [ _('Embedded DERP Relay') ]),
-				E('span', { 'class': headscale_ui.tagClass(derpEnabled ? 'ok' : 'muted') }, [
-					derpEnabled ? _('Enabled') : _('Disabled')
-				]),
-				E('span', { 'class': 'hs-muted' }, [ derpEnabled ? (_('STUN port: ') + stunPort + '/udp') : _('Using public DERP relays') ]),
-				{ cls: 'cbi-section-actions hs-muted', el: '' }
-			],
-			[
-				E('strong', {}, [ _('Program Version') ]),
-				status.version ? E('code', { 'class': 'hs-code' }, [ status.version ]) : E('span', { 'class': 'hs-muted' }, [ _('Not detected') ]),
-				E('span', { 'class': 'hs-muted' }, [ _('Installed Headscale binary') ]),
-				{ cls: 'cbi-section-actions hs-muted', el: '' }
-			]
-		], detailCols, _('No service details available.'));
+				};
+			} else {
+				syncActionEl = { cls: 'cbi-section-actions hs-muted', el: '' };
+			}
+
+			headscale_ui.setTableRows(detailTable, [
+				[
+					E('strong', {}, [ _('LAN Server URL') ]),
+					E('code', { 'class': 'hs-code' }, [ lanUrl ]),
+					E('span', { 'class': 'hs-muted' }, [ _('For devices connecting within home/office local LAN.') ]),
+					{
+						cls: 'cbi-section-actions right',
+						el: E('div', { 'class': 'hs-actions-wrap' }, [
+							E('button', {
+								'class': 'btn cbi-button cbi-button-neutral',
+								'click': function(ev) {
+									headscale_ui.copyText(lanUrl, statusNote, _('LAN Server URL copied to clipboard.'), ev.currentTarget);
+								}
+							}, [ _('Copy URL') ])
+						])
+					}
+				],
+				[
+					E('strong', {}, [ _('WAN / Public Server URL') ]),
+					E('code', { 'class': 'hs-code' }, [ wanUrl ]),
+					E('span', { 'class': 'hs-muted' }, [ _('For remote mobile devices via DDNS or Public IP (configure in Settings tab).') ]),
+					{
+						cls: 'cbi-section-actions right',
+						el: E('div', { 'class': 'hs-actions-wrap' }, [
+							E('button', {
+								'class': 'btn cbi-button cbi-button-neutral',
+								'click': function(ev) {
+									headscale_ui.copyText(wanUrl, statusNote, _('WAN Server URL copied to clipboard.'), ev.currentTarget);
+								}
+							}, [ _('Copy URL') ])
+						])
+					}
+				],
+				[
+					E('strong', {}, [ _('Listen Address') ]),
+					E('code', { 'class': 'hs-code' }, [ listenAddr ]),
+					E('span', { 'class': 'hs-muted' }, [ _('HTTP coordination bind address') ]),
+					{ cls: 'cbi-section-actions hs-muted', el: '' }
+				],
+				[
+					E('strong', {}, [ _('MagicDNS Base Domain') ]),
+					E('code', { 'class': 'hs-code' }, [ baseDomain ]),
+					E('span', { 'class': 'hs-muted' }, [ _('Internal mesh DNS suffix') ]),
+					{ cls: 'cbi-section-actions hs-muted', el: '' }
+				],
+				[
+					E('strong', {}, [ _('Embedded DERP Relay') ]),
+					E('span', { 'class': headscale_ui.tagClass(derpEnabled ? 'ok' : 'muted') }, [
+						derpEnabled ? _('Enabled') : _('Disabled')
+					]),
+					E('span', { 'class': 'hs-muted' }, [ derpEnabled ? (_('STUN port: ') + stunPort + '/udp') : _('Using public DERP relays') ]),
+					{ cls: 'cbi-section-actions hs-muted', el: '' }
+				],
+				[
+					E('strong', {}, [ _('Database Storage') ]),
+					E('div', { 'style': 'display:flex;align-items:center;gap:6px;flex-wrap:wrap;' }, [
+						E('span', { 'class': headscale_ui.tagClass(stFmt.modeTone) }, [ stFmt.modeLabel ]),
+						E('span', { 'class': headscale_ui.tagClass('muted') }, [ stFmt.mediaLabel ])
+					]),
+					E('span', { 'class': 'hs-muted' }, [
+						stFmt.isRam
+							? (stFmt.runtimePath + ' → ' + stFmt.persistPath + (stStorage.dirty ? (' (' + _('Pending RAM Changes') + ')') : ''))
+							: stFmt.persistPath
+					]),
+					syncActionEl
+				],
+				[
+					E('strong', {}, [ _('Program Version') ]),
+					status.version ? E('code', { 'class': 'hs-code' }, [ status.version ]) : E('span', { 'class': 'hs-muted' }, [ _('Not detected') ]),
+					E('span', { 'class': 'hs-muted' }, [ _('Installed Headscale binary') ]),
+					{ cls: 'cbi-section-actions hs-muted', el: '' }
+				]
+			], detailCols, _('No service details available.'));
+		}
+		renderDetailRows();
 
 		var tablesBox = E('div', { 'class': 'hs-tables-box' }, [
 			headscale_ui.panelHead(_('Service Details & Endpoints')),
@@ -479,6 +536,7 @@ return view.extend({
 				if (results[0]) status = results[0];
 				if (results[1]) fwStatus = results[1];
 				refreshSummaryUI();
+				renderDetailRows();
 			});
 		}, 5);
 

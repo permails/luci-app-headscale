@@ -25,18 +25,33 @@ var callDetectCerts = rpc.declare({
 	expect: { found: false, type: 'none', cert: '', key: '' }
 });
 
+var callGetStorageStatus = rpc.declare({
+	object: 'luci.headscale',
+	method: 'get_storage_status',
+	params: [ 'path' ],
+	expect: { }
+});
+
+var callSyncDb = rpc.declare({
+	object: 'luci.headscale',
+	method: 'sync_db',
+	expect: { }
+});
+
 return view.extend({
 	initialOpenFw: false,
 
 	load: function() {
 		return Promise.all([
 			callDetectCerts(),
+			callGetStorageStatus(''),
 			uci.load('headscale')
 		]);
 	},
 
 	render: function(data) {
 		var certInfo = data[0] || {};
+		var storageInfo = data[1] || {};
 		var m, s, o;
 
 		this.initialOpenFw = (uci.get('headscale', 'server', 'open_firewall') === '1');
@@ -51,6 +66,7 @@ return view.extend({
 		s.tab('dns', _('MagicDNS'));
 		s.tab('derp', _('DERP Relay'));
 		s.tab('tls', _('TLS / Security'));
+		s.tab('storage', _('Database & Storage'));
 
 		// ------------------- General Tab -------------------
 		o = s.taboption('general', form.Flag, 'enabled', _('Enable Headscale Service'),
@@ -225,6 +241,91 @@ return view.extend({
 			_('Absolute path to TLS private key file (.key). Leave empty to disable or use system key.'));
 		o.placeholder = certInfo.found ? certInfo.key : '/etc/headscale/tls.key';
 		o.depends('use_system_cert', '0');
+
+		// ------------------- Database & Storage Tab -------------------
+		var storageSummaryEl = E('div', { 'style': 'display:flex;flex-direction:column;gap:8px;' });
+		var storageNote = headscale_ui.createNote();
+
+		function renderStorageSummary(st) {
+			var fmt = headscale_ui.formatStorageSummary(st);
+			var syncBtn = null;
+			if (fmt.isRam && st.runtime_exists) {
+				syncBtn = E('button', {
+					'type': 'button',
+					'class': 'btn cbi-button cbi-button-apply',
+					'click': function(ev) {
+						var btn = ev.currentTarget;
+						btn.disabled = true;
+						btn.textContent = _('Syncing...');
+						callSyncDb().then(function(res) {
+							if (res && res.code != null && res.code !== 0)
+								throw new Error(res.message || _('Failed to sync database.'));
+							if (res && res.storage)
+								storageInfo = res.storage;
+							renderStorageSummary(storageInfo);
+							storageNote.show(_('RAM database synced safely to persistent storage.'), 'ok', 4500);
+						}).catch(function(err) {
+							btn.disabled = false;
+							btn.textContent = _('Sync Database Now');
+							storageNote.error(headscale_ui.cleanError(err), true);
+						});
+					}
+				}, [ _('Sync Database Now') ]);
+			}
+
+			var badgesRow = E('div', { 'style': 'display:flex;align-items:center;gap:8px;flex-wrap:wrap;' }, [
+				E('span', { 'class': headscale_ui.tagClass(fmt.modeTone) }, [ fmt.modeLabel ]),
+				E('span', { 'class': headscale_ui.tagClass('muted') }, [ fmt.mediaLabel ]),
+				st.device ? E('code', { 'class': 'hs-code' }, [ st.device ]) : '',
+				(fmt.isRam && st.runtime_exists) ?
+					E('span', { 'class': headscale_ui.tagClass(st.dirty ? 'warn' : 'ok') }, [
+						st.dirty ? _('Pending RAM Changes') : _('In Sync')
+					]) : '',
+				syncBtn ? syncBtn : ''
+			]);
+
+			var pathsRow = E('div', { 'class': 'hs-muted', 'style': 'font-size:12.5px;line-height:1.5;' }, [
+				fmt.isRam
+					? (_('Runtime DB: ') + fmt.runtimePath + '  →  ' + _('Persistent DB: ') + fmt.persistPath + (st.bak_exists ? (' (' + _('backup ready') + ')') : ''))
+					: (_('Active SQLite DB: ') + fmt.persistPath)
+			]);
+
+			storageSummaryEl.innerHTML = '';
+			storageSummaryEl.appendChild(badgesRow);
+			storageSummaryEl.appendChild(pathsRow);
+			storageSummaryEl.appendChild(storageNote.el);
+		}
+		renderStorageSummary(storageInfo);
+
+		o = s.taboption('storage', form.DummyValue, '_storage_status', _('Detected Storage Status'),
+			_('Live hardware detection for the target database path. Changes to mode or path take effect after Save & Apply.'));
+		o.renderWidget = function() {
+			return storageSummaryEl;
+		};
+		o.write = function() {};
+
+		o = s.taboption('storage', form.ListValue, 'storage_mode', _('Flash Protection Mode'),
+			_('In Auto Detect mode: embedded flash (UBIFS/JFFS2/MTD) and SD/TF cards run in Aggressive RAM mode (/tmp/headscale/db.sqlite) with atomic sync on stop, reboot, or admin actions; built-in eMMC, USB drives, and HDD/SSD/NVMe run in Direct Disk I/O mode.'));
+		o.uciconfig = 'headscale';
+		o.ucisection = 'database';
+		o.value('auto', _('Auto Detect (Recommended)'));
+		o.value('ram', _('Aggressive RAM Mode (Protect Flash / SD)'));
+		o.value('direct', _('Direct Disk I/O (eMMC / USB / HDD / SSD)'));
+		o.default = 'auto';
+
+		o = s.taboption('storage', form.Value, 'sqlite_path', _('Persistent Database Path'),
+			_('SQLite path for persistent storage (default /etc/headscale/db.sqlite, or an external mount such as /mnt/sda1/headscale/db.sqlite).'));
+		o.uciconfig = 'headscale';
+		o.ucisection = 'database';
+		o.placeholder = '/etc/headscale/db.sqlite';
+		o.default = '/etc/headscale/db.sqlite';
+		o.rmempty = false;
+		o.validate = function(section_id, value) {
+			var v = String(value || '').trim();
+			if (!v || v.charAt(0) !== '/' || v.charAt(v.length - 1) === '/')
+				return _('Please enter a valid absolute file path (e.g. /etc/headscale/db.sqlite).');
+			return true;
+		};
 
 		return m.render().then(function(node) {
 			node.classList.add('hs-view-settings');

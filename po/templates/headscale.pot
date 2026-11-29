@@ -1821,3 +1821,100 @@ msgstr ""
 
 msgid "Visual Rules"
 msgstr ""
+
+
+msgid "Syncing..."
+msgstr ""
+
+msgid "Failed to sync database."
+msgstr ""
+
+msgid "RAM database synced safely to persistent storage."
+msgstr ""
+
+msgid "Sync DB"
+msgstr ""
+
+msgid "Database Storage"
+msgstr ""
+
+msgid "Pending RAM Changes"
+msgstr ""
+
+msgid "Database & Storage"
+msgstr ""
+
+msgid "Sync Database Now"
+msgstr ""
+
+msgid "In Sync"
+msgstr ""
+
+msgid "Runtime DB: "
+msgstr ""
+
+msgid "Persistent DB: "
+msgstr ""
+
+msgid "backup ready"
+msgstr ""
+
+msgid "Active SQLite DB: "
+msgstr ""
+
+msgid "Detected Storage Status"
+msgstr ""
+
+msgid "Live hardware detection for the target database path. Changes to mode or path take effect after Save & Apply."
+msgstr ""
+
+msgid "Flash Protection Mode"
+msgstr ""
+
+msgid "In Auto Detect mode: embedded flash (UBIFS/JFFS2/MTD) and SD/TF cards run in Aggressive RAM mode (/tmp/headscale/db.sqlite) with atomic sync on stop, reboot, or admin actions; built-in eMMC, USB drives, and HDD/SSD/NVMe run in Direct Disk I/O mode."
+msgstr ""
+
+msgid "Auto Detect (Recommended)"
+msgstr ""
+
+msgid "Aggressive RAM Mode (Protect Flash / SD)"
+msgstr ""
+
+msgid "Direct Disk I/O (eMMC / USB / HDD / SSD)"
+msgstr ""
+
+msgid "Persistent Database Path"
+msgstr ""
+
+msgid "SQLite path for persistent storage (default /etc/headscale/db.sqlite, or an external mount such as /mnt/sda1/headscale/db.sqlite)."
+msgstr ""
+
+msgid "Please enter a valid absolute file path (e.g. /etc/headscale/db.sqlite)."
+msgstr ""
+
+msgid "Embedded Flash"
+msgstr ""
+
+msgid "SD / TF Card"
+msgstr ""
+
+msgid "Built-in eMMC"
+msgstr ""
+
+msgid "USB Storage"
+msgstr ""
+
+msgid "Disk / SSD"
+msgstr ""
+
+msgid "RAM (tmpfs)"
+msgstr ""
+
+msgid "Unknown Storage"
+msgstr ""
+
+msgid "RAM Protection"
+msgstr ""
+
+msgid "Direct Disk I/O"
+msgstr ""

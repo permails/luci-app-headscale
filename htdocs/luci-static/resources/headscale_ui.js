@@ -207,5 +207,30 @@ return baseclass.extend({
 				'class': 'tr cbi-rowstyle-' + ((idx % 2) + 1)
 			}, tds));
 		});
+	},
+
+	formatStorageSummary: function(st) {
+		var info = st || {};
+		var mediaMap = {
+			'flash': _('Embedded Flash'),
+			'sd': _('SD / TF Card'),
+			'emmc': _('Built-in eMMC'),
+			'usb': _('USB Storage'),
+			'disk': _('Disk / SSD'),
+			'ram': _('RAM (tmpfs)')
+		};
+		var mediaLabel = mediaMap[info.media] || _('Unknown Storage');
+		if (info.fstype)
+			mediaLabel += ' (' + String(info.fstype).toUpperCase() + ')';
+
+		var isRam = (info.active_mode === 'ram' || info.effective_mode === 'ram');
+		return {
+			mediaLabel: mediaLabel,
+			isRam: isRam,
+			modeLabel: isRam ? _('RAM Protection') : _('Direct Disk I/O'),
+			modeTone: isRam ? 'info' : 'ok',
+			runtimePath: info.runtime_path || info.persist_path || '/etc/headscale/db.sqlite',
+			persistPath: info.persist_path || '/etc/headscale/db.sqlite'
+		};
 	}
 });

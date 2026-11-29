@@ -5,6 +5,8 @@ import { connect } from 'ubus';
 import { cursor } from 'uci';
 
 const HEADSCALE_BIN = '/usr/bin/headscale';
+const HEADSCALE_SH = '/usr/share/headscale/headscale.sh';
+const HEADSCALE_INIT = '/etc/init.d/headscale';
 const CONFIG_PATH = '/var/etc/headscale/config.yaml';
 const ACL_PATH = '/etc/headscale/acl.hujson';
 const LOG_FILE = '/var/log/headscale/headscale.log';
@@ -232,6 +234,60 @@ function parse_port_from_addr(addr, fallback) {
 	return (p && match(p, /^[0-9]+$/)) ? p : fallback;
 }
 
+function get_storage_info(custom_path) {
+	const uci = cursor();
+	const cfg_mode = uci.get('headscale', 'database', 'storage_mode') || 'auto';
+	const cfg_path = uci.get('headscale', 'database', 'sqlite_path') || '/etc/headscale/db.sqlite';
+	const check_path = (custom_path && index('' + custom_path, '/') === 0) ? ('' + custom_path) : '';
+
+	if (access(HEADSCALE_SH, 'x')) {
+		const args = check_path ? [HEADSCALE_SH, 'probe', check_path] : [HEADSCALE_SH, 'probe'];
+		const res = cmd_exec(args, false);
+		if (res.code === 0 && res.stdout) {
+			const parsed = parse_json_safe(res.stdout, null);
+			if (type(parsed) === 'object' && parsed.media) {
+				parsed.supported = true;
+				return parsed;
+			}
+		}
+	}
+
+	const p_stat = stat(check_path || cfg_path);
+	return {
+		supported: false,
+		media: 'unknown',
+		fstype: '',
+		device: '',
+		bus: '',
+		configured_mode: cfg_mode,
+		auto_mode: 'direct',
+		effective_mode: 'direct',
+		active_mode: 'direct',
+		persist_path: check_path || cfg_path,
+		runtime_path: check_path || cfg_path,
+		persist_exists: p_stat != null,
+		persist_size: p_stat ? p_stat.size : 0,
+		persist_mtime: p_stat ? p_stat.mtime : 0,
+		runtime_exists: false,
+		runtime_size: 0,
+		bak_exists: false,
+		wal_active: false,
+		dirty: false,
+		has_sqlite3: access('/usr/bin/sqlite3', 'x'),
+		daemon_running: is_headscale_running()
+	};
+}
+
+function maybe_sync_ram_db() {
+	if (!access(HEADSCALE_INIT, 'x'))
+		return;
+	const st = get_storage_info(null);
+	if (!st || !st.supported)
+		return;
+	if ((st.active_mode === 'ram' || st.effective_mode === 'ram') && st.runtime_exists)
+		system([HEADSCALE_INIT, 'sync_db']);
+}
+
 const methods = {
 	detect_certs: {
 		call: function() {
@@ -328,7 +384,30 @@ const methods = {
 				version: version,
 				lan_ip: lan_ip,
 				wan_ip: wan_ip,
-				cert_domain: extract_cert_domain(custom_cert)
+				cert_domain: extract_cert_domain(custom_cert),
+				storage: get_storage_info(null)
+			};
+		}
+	},
+
+	get_storage_status: {
+		args: {
+			path: ''
+		},
+		call: function(req) {
+			return get_storage_info(req.args.path);
+		}
+	},
+
+	sync_db: {
+		call: function() {
+			if (!access(HEADSCALE_INIT, 'x'))
+				return { code: 1, message: 'Headscale init script not found', storage: get_storage_info(null) };
+			const rc = system([HEADSCALE_INIT, 'sync_db']);
+			return {
+				code: rc,
+				message: rc === 0 ? '' : 'Failed to sync RAM database',
+				storage: get_storage_info(null)
 			};
 		}
 	},
@@ -388,6 +467,8 @@ const methods = {
 			if (nid == null)
 				return { code: 1, message: 'Missing node id' };
 			const res = run_headscale(['nodes', 'delete', '-i', '' + nid, '--force'], true);
+			if (res.code === 0)
+				maybe_sync_ram_db();
 			return { code: res.code, message: res.stdout };
 		}
 	},
@@ -401,6 +482,8 @@ const methods = {
 			if (nid == null)
 				return { code: 1, message: 'Missing node id' };
 			const res = run_headscale(['nodes', 'expire', '-i', '' + nid], true);
+			if (res.code === 0)
+				maybe_sync_ram_db();
 			return { code: res.code, message: res.stdout };
 		}
 	},
@@ -416,6 +499,8 @@ const methods = {
 			if (nid == null || !new_name)
 				return { code: 1, message: 'Missing arguments' };
 			const res = run_headscale(['nodes', 'rename', '-i', '' + nid, new_name], true);
+			if (res.code === 0)
+				maybe_sync_ram_db();
 			return { code: res.code, message: res.stdout };
 		}
 	},
@@ -431,6 +516,8 @@ const methods = {
 			if (nid == null)
 				return { code: 1, message: 'Missing node id' };
 			const res = run_headscale(['nodes', 'approve-routes', '-i', '' + nid, '-r', routes], true);
+			if (res.code === 0)
+				maybe_sync_ram_db();
 			return { code: res.code, message: res.stdout };
 		}
 	},
@@ -462,6 +549,8 @@ const methods = {
 				return { code: 1, message: 'Headscale service is stopped. Please start the service first.' };
 
 			const res = run_headscale(['users', 'create', name], true);
+			if (res.code === 0)
+				maybe_sync_ram_db();
 			return { code: res.code, message: res.stdout };
 		}
 	},
@@ -484,6 +573,8 @@ const methods = {
 			if (res.code !== 0)
 				res = run_headscale(['users', 'destroy', name, '--force'], true);
 
+			if (res.code === 0)
+				maybe_sync_ram_db();
 			return { code: res.code, message: res.stdout };
 		}
 	},
@@ -596,6 +687,9 @@ const methods = {
 				system(['chmod', '600', VAULT_FILE]);
 			}
 
+			if (res.code === 0)
+				maybe_sync_ram_db();
+
 			return {
 				code: res.code,
 				key: generated_key,
@@ -652,6 +746,8 @@ const methods = {
 
 			if (kid && match('' + kid, /^[0-9]+$/)) {
 				const res = run_headscale(['preauthkeys', 'expire', '-i', '' + kid, '--force'], true);
+				if (res.code === 0)
+					maybe_sync_ram_db();
 				return { code: res.code, message: res.stdout };
 			}
 
