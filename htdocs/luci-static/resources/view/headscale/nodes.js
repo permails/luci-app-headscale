@@ -9,6 +9,8 @@
 'require rpc';
 'require uci';
 'require ui';
+'require dom';
+'require headscale_ui';
 
 var callListNodes = rpc.declare({
 	object: 'luci.headscale',
@@ -19,29 +21,25 @@ var callListNodes = rpc.declare({
 var callDeleteNode = rpc.declare({
 	object: 'luci.headscale',
 	method: 'delete_node',
-	params: [ 'id' ],
-	expect: { code: 0 }
+	params: [ 'id' ]
 });
 
 var callExpireNode = rpc.declare({
 	object: 'luci.headscale',
 	method: 'expire_node',
-	params: [ 'id' ],
-	expect: { code: 0 }
+	params: [ 'id' ]
 });
 
 var callRenameNode = rpc.declare({
 	object: 'luci.headscale',
 	method: 'rename_node',
-	params: [ 'id', 'name' ],
-	expect: { code: 0 }
+	params: [ 'id', 'name' ]
 });
 
 var callApproveRoutes = rpc.declare({
 	object: 'luci.headscale',
 	method: 'approve_routes',
-	params: [ 'id', 'routes' ],
-	expect: { code: 0 }
+	params: [ 'id', 'routes' ]
 });
 
 var callGetStatus = rpc.declare({
@@ -52,38 +50,43 @@ var callGetStatus = rpc.declare({
 
 function parseTimestamp(t) {
 	if (!t) return null;
-	if (typeof(t) === 'object' && t.seconds !== undefined) {
-		return new Date(t.seconds * 1000);
-	}
-	if (typeof(t) === 'number') {
-		return new Date(t > 1e11 ? t : t * 1000);
-	}
-	if (typeof(t) === 'string') {
-		var d = new Date(t);
-		if (!isNaN(d.getTime())) return d;
-	}
+	var d = null;
+	if (typeof(t) === 'object' && t.seconds !== undefined)
+		d = new Date(t.seconds * 1000);
+	else if (typeof(t) === 'number')
+		d = new Date(t > 1e11 ? t : t * 1000);
+	else if (typeof(t) === 'string')
+		d = new Date(t);
+
+	if (d && !isNaN(d.getTime()) && d.getUTCFullYear() > 1970)
+		return d;
 	return null;
 }
 
 function isNodeExpired(node) {
-	if (node.online === false) return true;
-	if (node.expiration) {
-		var d = parseTimestamp(node.expiration);
-		if (d && d.getTime() < Date.now()) return true;
-	}
-	return false;
+	var exp = node.expiry || node.expiration;
+	if (!exp) return false;
+	var d = parseTimestamp(exp);
+	return !!(d && d.getTime() < Date.now());
 }
+
+var NODE_COLS = [
+	_('ID'),
+	_('Hostname'),
+	_('User'),
+	_('IP Addresses & Routes'),
+	_('OS'),
+	_('Status'),
+	_('Action')
+];
 
 return view.extend({
 	rawNodes: [],
-	stagedRenames: {},
-	stagedRoutes: {},
-	stagedExpires: {},
-	stagedDeletes: {},
-	editingRename: {},
-	editingRoutes: {},
 	tableElement: null,
-	isRunning: true,
+	countPill: null,
+	h2Badge: null,
+	pageNote: null,
+	svcState: null,
 
 	load: function() {
 		return Promise.all([
@@ -93,8 +96,233 @@ return view.extend({
 		]);
 	},
 
-	markUciChanged: function() {
-		uci.set('headscale', 'server', '_nodes_seq', Date.now().toString());
+	refreshAll: function() {
+		var self = this;
+		return Promise.all([
+			callListNodes(),
+			callGetStatus()
+		]).then(function(results) {
+			var rawNodes = results[0];
+			var status = results[1] || {};
+			if (status.enabled === undefined)
+				status.enabled = (uci.get('headscale', 'server', 'enabled') === '1');
+			self.svcState = headscale_ui.serviceState(status);
+			self.rawNodes = Array.isArray(rawNodes) ? rawNodes : ((rawNodes && rawNodes.nodes) ? rawNodes.nodes : []);
+			self.updateHeaderState();
+			self.renderTableRows();
+		});
+	},
+
+	updateHeaderState: function() {
+		var self = this;
+		if (self.h2Badge && self.svcState) {
+			self.h2Badge.className = headscale_ui.dotClass(self.svcState.tone);
+			self.h2Badge.textContent = self.svcState.text;
+		}
+		if (self.pageNote && self.svcState) {
+			if (!self.svcState.running) {
+				self.pageNote.setDefault(
+					self.svcState.enabled
+						? _('Headscale service is currently stopped. Start the service on Overview to manage live nodes.')
+						: _('Headscale service is disabled. Enable and start the service on Overview to manage live nodes.'),
+					'warn'
+				);
+			} else {
+				self.pageNote.setDefault('', '');
+			}
+		}
+	},
+
+	openRenameModal: function(node) {
+		var self = this;
+		var nid = parseInt(node.id, 10);
+		var currentName = node.given_name || node.givenName || node.name || '';
+		var nameInput = E('input', {
+			'type': 'text',
+			'class': 'cbi-input-text',
+			'value': currentName,
+			'style': 'width:100%;'
+		});
+		var errBox = E('div', { 'class': 'hs-modal-box-err', 'style': 'display:none;margin-top:10px;margin-bottom:0;' });
+
+		ui.showModal(_('Rename Node'), [
+			E('p', { 'style': 'margin:0 0 10px 0;' }, [
+				_('Enter a new hostname for node #%s:').format(String(nid))
+			]),
+			nameInput,
+			errBox,
+			E('div', { 'class': 'button-row right' }, [
+				E('button', {
+					'class': 'btn cbi-button cbi-button-neutral',
+					'click': ui.hideModal
+				}, [ _('Cancel') ]),
+				E('button', {
+					'class': 'btn cbi-button cbi-button-action',
+					'click': function(ev) {
+						var newName = nameInput.value.trim();
+						if (!newName) {
+							errBox.style.display = '';
+							errBox.textContent = _('Please enter a valid hostname.');
+							return;
+						}
+						var btn = ev.currentTarget;
+						btn.disabled = true;
+						btn.textContent = _('Applying...');
+						callRenameNode(nid, newName).then(function(res) {
+							if (!res || res.code !== 0)
+								throw new Error((res && res.message) ? res.message : _('Failed to rename node.'));
+							ui.hideModal();
+							return self.refreshAll().then(function() {
+								self.pageNote.show(_('Node renamed to "%s".').format(newName), 'ok', 4500);
+							});
+						}).catch(function(err) {
+							btn.disabled = false;
+							btn.textContent = _('Save');
+							errBox.style.display = '';
+							errBox.textContent = headscale_ui.cleanError(err);
+						});
+					}
+				}, [ _('Save') ])
+			])
+		]);
+		setTimeout(function() { nameInput.focus(); nameInput.select(); }, 50);
+	},
+
+	openRoutesModal: function(node) {
+		var self = this;
+		var nid = parseInt(node.id, 10);
+		var displayName = node.given_name || node.givenName || node.name || String(nid);
+		var avail = node.available_routes || node.availableRoutes || [];
+		var approved = node.approved_routes || node.approvedRoutes || [];
+
+		var routeSet = {};
+		avail.forEach(function(r) { routeSet[r] = true; });
+		approved.forEach(function(r) { routeSet[r] = true; });
+		var knownRoutes = Object.keys(routeSet);
+
+		var checkboxes = [];
+		var routeListEl;
+		if (knownRoutes.length > 0) {
+			routeListEl = E('div', { 'class': 'hs-route-list' }, knownRoutes.map(function(r) {
+				var isApproved = approved.indexOf(r) !== -1;
+				var isExit = (r === '0.0.0.0/0' || r === '::/0');
+				var cb = E('input', {
+					'type': 'checkbox',
+					'checked': isApproved ? 'checked' : null,
+					'data-route': r
+				});
+				checkboxes.push(cb);
+				return E('label', { 'class': 'hs-route-item' }, [
+					E('span', { 'style': 'display:inline-flex;align-items:center;gap:8px;' }, [
+						cb,
+						E('code', { 'class': 'hs-code' }, [ r ]),
+						isExit ? E('span', { 'class': headscale_ui.tagClass('info') }, [ _('Exit Node') ]) : ''
+					]),
+					E('span', { 'class': headscale_ui.tagClass(isApproved ? 'ok' : 'warn') }, [
+						isApproved ? _('Approved') : _('Pending')
+					])
+				]);
+			}));
+		} else {
+			routeListEl = E('div', { 'class': 'hs-modal-box hs-muted' }, [
+				_('This node has not advertised any subnet or exit routes yet.')
+			]);
+		}
+
+		var customInput = E('input', {
+			'type': 'text',
+			'class': 'cbi-input-text',
+			'placeholder': '192.168.10.0/24, 10.0.0.0/8',
+			'style': 'width:100%;margin-top:6px;'
+		});
+		var errBox = E('div', { 'class': 'hs-modal-box-err', 'style': 'display:none;margin-top:10px;margin-bottom:0;' });
+
+		ui.showModal(_('Approve Subnet Routes') + ' - ' + displayName, [
+			E('p', { 'style': 'margin:0 0 10px 0;' }, [
+				_('Select advertised routes to approve for this node:')
+			]),
+			routeListEl,
+			E('div', { 'style': 'margin-top:12px;' }, [
+				E('label', { 'style': 'font-size:12.5px;font-weight:600;' }, [ _('Additional Custom Routes (comma-separated, optional)') ]),
+				customInput
+			]),
+			errBox,
+			E('div', { 'class': 'button-row right' }, [
+				E('button', {
+					'class': 'btn cbi-button cbi-button-neutral',
+					'click': ui.hideModal
+				}, [ _('Cancel') ]),
+				E('button', {
+					'class': 'btn cbi-button cbi-button-action',
+					'click': function(ev) {
+						var selected = [];
+						checkboxes.forEach(function(cb) {
+							if (cb.checked)
+								selected.push(cb.getAttribute('data-route'));
+						});
+						if (customInput.value.trim()) {
+							customInput.value.split(',').forEach(function(part) {
+								var c = part.trim();
+								if (c && selected.indexOf(c) === -1)
+									selected.push(c);
+							});
+						}
+						var btn = ev.currentTarget;
+						btn.disabled = true;
+						btn.textContent = _('Applying...');
+						callApproveRoutes(nid, selected.join(',')).then(function(res) {
+							if (!res || res.code !== 0)
+								throw new Error((res && res.message) ? res.message : _('Failed to update routes.'));
+							ui.hideModal();
+							return self.refreshAll().then(function() {
+								self.pageNote.show(_('Approved routes updated for "%s".').format(displayName), 'ok', 4500);
+							});
+						}).catch(function(err) {
+							btn.disabled = false;
+							btn.textContent = _('Save');
+							errBox.style.display = '';
+							errBox.textContent = headscale_ui.cleanError(err);
+						});
+					}
+				}, [ _('Save') ])
+			])
+		]);
+	},
+
+	confirmNodeAction: function(title, bodyEl, confirmLabel, btnClass, rpcFn, successMsg) {
+		var self = this;
+		var errBox = E('div', { 'class': 'hs-modal-box-err', 'style': 'display:none;margin-top:10px;margin-bottom:0;' });
+		ui.showModal(title, [
+			bodyEl,
+			errBox,
+			E('div', { 'class': 'button-row right' }, [
+				E('button', {
+					'class': 'btn cbi-button cbi-button-neutral',
+					'click': ui.hideModal
+				}, [ _('Cancel') ]),
+				E('button', {
+					'class': 'btn cbi-button ' + btnClass,
+					'click': function(ev) {
+						var btn = ev.currentTarget;
+						btn.disabled = true;
+						btn.textContent = _('Applying...');
+						rpcFn().then(function(res) {
+							if (!res || res.code !== 0)
+								throw new Error((res && res.message) ? res.message : _('Operation failed.'));
+							ui.hideModal();
+							return self.refreshAll().then(function() {
+								self.pageNote.show(successMsg, 'ok', 4500);
+							});
+						}).catch(function(err) {
+							btn.disabled = false;
+							btn.textContent = confirmLabel;
+							errBox.style.display = '';
+							errBox.textContent = headscale_ui.cleanError(err);
+						});
+					}
+				}, [ confirmLabel ])
+			])
+		]);
 	},
 
 	renderTableRows: function() {
@@ -102,290 +330,188 @@ return view.extend({
 		if (!self.tableElement) return;
 		var rows = [];
 
+		if (self.countPill)
+			self.countPill.textContent = String((self.rawNodes || []).length);
+
 		if (self.rawNodes && self.rawNodes.length > 0) {
 			self.rawNodes.forEach(function(node) {
-				var nid = node.id;
-				var isMarkedDelete = self.stagedDeletes[nid] === true;
-				var isMarkedExpire = self.stagedExpires[nid] === true;
-				var isRenamed = self.stagedRenames[nid] !== undefined;
-				var isRoutesModified = self.stagedRoutes[nid] !== undefined;
-
+				var nid = parseInt(node.id, 10);
 				var ips = node.ip_addresses || node.ipAddresses || [];
+				var availRoutes = node.available_routes || node.availableRoutes || [];
+				var approvedRoutes = node.approved_routes || node.approvedRoutes || [];
 				var hostinfo = node.hostinfo || {};
-				var rawName = node.name || '-';
-				var initialName = node.given_name || node.givenName || rawName;
-				var currentDisplayName = isRenamed ? self.stagedRenames[nid] : initialName;
-				var uName = (node.user && node.user.name) ? node.user.name : (node.user || '-');
-				var isOnline = (node.online === true) && !isMarkedExpire;
-				var expired = isNodeExpired(node) || isMarkedExpire;
+				var rawName = node.name || '';
+				var displayName = node.given_name || node.givenName || rawName || _('Unnamed');
+				var uName = (node.user && node.user.name) ? node.user.name : (node.user || '');
+				var isOnline = (node.online === true);
+				var expired = isNodeExpired(node);
 
-				var hostCell = null;
-				if (self.editingRename[nid]) {
-					var renameInput = E('input', {
-						'type': 'text',
-						'class': 'cbi-input-text',
-						'value': currentDisplayName,
-						'style': 'width:120px;font-size:12px;display:inline-block;'
-					});
-					hostCell = E('div', { 'style': 'display:flex;gap:4px;align-items:center;' }, [
-						renameInput,
-						E('button', {
-							'class': 'btn cbi-button cbi-button-action',
-							'style': 'padding:2px 6px;font-size:11px;width:auto;margin:0;',
-							'click': function() {
-								var newName = renameInput.value.trim();
-								if (newName && newName !== initialName) {
-									self.stagedRenames[nid] = newName;
-								} else {
-									delete self.stagedRenames[nid];
-								}
-								delete self.editingRename[nid];
-								self.markUciChanged();
-								self.renderTableRows();
-							}
-						}, [ _('OK') ]),
-						E('button', {
-							'class': 'btn cbi-button cbi-button-neutral',
-							'style': 'padding:2px 6px;font-size:11px;width:auto;margin:0;',
-							'click': function() {
-								delete self.editingRename[nid];
-								self.renderTableRows();
-							}
-						}, [ _('Cancel') ])
-					]);
-				} else {
-					hostCell = E('div', {}, [
-						E('div', { 'style': 'font-weight:600;' + (isMarkedDelete ? 'text-decoration:line-through;color:#a0aec0;' : '') }, [
-							currentDisplayName,
-							isRenamed ? E('span', { 'class': 'badge label warning', 'style': 'font-size:10px;margin-left:4px;' }, [ _('Modified') ]) : ''
-						]),
-						(currentDisplayName !== rawName) ? E('div', { 'style': 'font-size:11px;color:#64748b;font-family:monospace;' }, [ rawName ]) : ''
-					]);
-				}
-
-				var ipCell = null;
-				if (self.editingRoutes[nid]) {
-					var routesInput = E('input', {
-						'type': 'text',
-						'class': 'cbi-input-text',
-						'value': self.stagedRoutes[nid] || '',
-						'placeholder': '192.168.1.0/24',
-						'style': 'width:140px;font-size:11px;display:inline-block;'
-					});
-					ipCell = E('div', { 'style': 'display:flex;flex-direction:column;gap:4px;' }, [
-						E('div', { 'style': 'font-size:11px;color:#718096;' }, [ _('Subnet Routes:') ]),
-						E('div', { 'style': 'display:flex;gap:4px;align-items:center;' }, [
-							routesInput,
-							E('button', {
-								'class': 'btn cbi-button cbi-button-action',
-								'style': 'padding:2px 6px;font-size:11px;width:auto;margin:0;',
-								'click': function() {
-									self.stagedRoutes[nid] = routesInput.value.trim();
-									delete self.editingRoutes[nid];
-									self.markUciChanged();
-									self.renderTableRows();
-								}
-							}, [ _('OK') ]),
-							E('button', {
-								'class': 'btn cbi-button cbi-button-neutral',
-								'style': 'padding:2px 6px;font-size:11px;width:auto;margin:0;',
-								'click': function() {
-									delete self.editingRoutes[nid];
-									self.renderTableRows();
-								}
-							}, [ _('Cancel') ])
-						])
-					]);
-				} else {
-					ipCell = E('div', { 'style': 'display:flex;flex-direction:column;gap:2px;' + (isMarkedDelete ? 'opacity:0.5;' : '') },
-						ips.map(function(ip) {
-							var isV4 = ip.indexOf('.') !== -1;
-							return E('code', { 'style': 'font-size:12px;color:' + (isV4 ? '#0284c7' : '#64748b') + ';' }, [ ip ]);
-						})
-					);
-					if (isRoutesModified) {
-						ipCell.appendChild(E('div', { 'style': 'font-size:11px;color:#d69e2e;' }, [
-							_('Routes:') + ' ' + self.stagedRoutes[nid]
-						]));
-					}
-				}
-
-				var osCell = E('div', { 'style': isMarkedDelete ? 'opacity:0.5;' : '' }, [
-					E('div', {}, [ hostinfo.os || hostinfo.OS || '-' ]),
-					hostinfo.distro ? E('div', { 'style': 'font-size:11px;color:#64748b;' }, [ hostinfo.distro ]) : ''
+				var hostCell = E('div', {}, [
+					E('strong', {}, [ displayName ]),
+					(rawName && displayName !== rawName) ?
+						E('div', { 'class': 'hs-sub-meta', 'style': 'font-family:var(--font-mono,monospace);' }, [ rawName ]) : ''
 				]);
 
-				var statusBadge = isMarkedDelete ?
-					E('span', { 'class': 'badge label danger' }, [ _('To Delete') ]) :
-					(isMarkedExpire ?
-						E('span', { 'class': 'badge label warning' }, [ _('To Expire') ]) :
-						(isOnline ? E('span', { 'class': 'badge label success' }, [ _('Online') ]) : E('span', { 'class': 'badge label' }, [ _('Offline') ])));
+				var routeEls = [];
+				var shownRoute = {};
+				approvedRoutes.forEach(function(r) {
+					shownRoute[r] = true;
+					routeEls.push(E('span', { 'class': headscale_ui.tagClass('ok'), 'title': _('Approved route') }, [ r ]));
+				});
+				availRoutes.forEach(function(r) {
+					if (!shownRoute[r])
+						routeEls.push(E('span', { 'class': headscale_ui.tagClass('warn'), 'title': _('Pending approval') }, [ r + ' (' + _('Pending') + ')' ]));
+				});
 
-				var actionBtns = E('div', { 'style': 'display:inline-flex;gap:4px;justify-content:center;' }, [
+				var ipCell = E('div', { 'style': 'display:flex;flex-direction:column;gap:4px;' }, [
+					ips.length > 0
+						? E('div', { 'style': 'display:flex;flex-wrap:wrap;gap:4px;' }, ips.map(function(ip) {
+							return E('code', { 'class': 'hs-code' }, [ ip ]);
+						}))
+						: E('span', { 'class': 'hs-muted' }, [ _('Unassigned') ]),
+					routeEls.length > 0 ? E('div', { 'class': 'hs-tag-group' }, routeEls) : ''
+				]);
+
+				var osName = hostinfo.os || hostinfo.OS || '';
+				var osCell = osName ? E('div', {}, [
+					E('div', {}, [ osName ]),
+					hostinfo.distro ? E('div', { 'class': 'hs-sub-meta' }, [ hostinfo.distro ]) : ''
+				]) : E('span', { 'class': 'hs-muted' }, [ _('Unknown') ]);
+
+				var statusEl = E('div', { 'class': 'hs-tag-group', 'style': 'justify-content:center;' }, [
+					isOnline
+						? E('span', { 'class': headscale_ui.tagClass('ok') }, [ _('Online') ])
+						: E('span', { 'class': headscale_ui.tagClass('muted') }, [ _('Offline') ]),
+					expired ? E('span', { 'class': headscale_ui.tagClass('err') }, [ _('Expired') ]) : ''
+				]);
+
+				var actionBtns = E('div', { 'class': 'hs-actions-wrap' }, [
 					E('button', {
 						'class': 'btn cbi-button cbi-button-action',
-						'style': 'padding:2px 8px;font-size:12px;width:auto;margin:0;',
-						'disabled': isMarkedDelete ? true : null,
-						'click': function() {
-							self.editingRename[nid] = !self.editingRename[nid];
-							self.renderTableRows();
-						}
+						'click': function() { self.openRenameModal(node); }
 					}, [ _('Rename') ]),
-
 					E('button', {
 						'class': 'btn cbi-button cbi-button-neutral',
-						'style': 'padding:2px 8px;font-size:12px;width:auto;margin:0;',
-						'disabled': isMarkedDelete ? true : null,
-						'click': function() {
-							self.editingRoutes[nid] = !self.editingRoutes[nid];
-							self.renderTableRows();
-						}
+						'click': function() { self.openRoutesModal(node); }
 					}, [ _('Routes') ]),
-
 					E('button', {
 						'class': 'btn cbi-button cbi-button-reset',
-						'style': 'padding:2px 8px;font-size:12px;width:auto;margin:0;',
-						'disabled': isMarkedDelete ? true : (expired && !isMarkedExpire ? true : null),
+						'disabled': expired ? 'disabled' : null,
 						'click': function() {
-							if (isMarkedExpire) {
-								delete self.stagedExpires[nid];
-							} else {
-								self.stagedExpires[nid] = true;
-							}
-							self.markUciChanged();
-							self.renderTableRows();
+							self.confirmNodeAction(
+								_('Expire Node'),
+								E('p', { 'style': 'margin:0;' }, [ _('Force node "%s" to log out and re-authenticate?').format(displayName) ]),
+								_('Expire'),
+								'cbi-button-reset',
+								function() { return callExpireNode(nid); },
+								_('Node "%s" expired.').format(displayName)
+							);
 						}
-					}, [ isMarkedExpire ? _('Undo') : (expired ? _('Expired') : _('Expire')) ]),
-
+					}, [ expired ? _('Expired') : _('Expire') ]),
 					E('button', {
-						'class': 'btn cbi-button ' + (isMarkedDelete ? 'cbi-button-neutral' : 'cbi-button-remove'),
-						'style': 'padding:2px 8px;font-size:12px;width:auto;margin:0;',
+						'class': 'btn cbi-button cbi-button-remove',
 						'click': function() {
-							if (isMarkedDelete) {
-								delete self.stagedDeletes[nid];
-							} else {
-								self.stagedDeletes[nid] = true;
-							}
-							self.markUciChanged();
-							self.renderTableRows();
+							self.confirmNodeAction(
+								_('Delete Node'),
+								E('div', { 'class': 'hs-modal-box-err', 'style': 'margin:0;' }, [
+									_('Permanently delete node "%s" (#%s) from Headscale?').format(displayName, String(nid))
+								]),
+								_('Delete'),
+								'cbi-button-negative',
+								function() { return callDeleteNode(nid); },
+								_('Node "%s" deleted.').format(displayName)
+							);
 						}
-					}, [ isMarkedDelete ? _('Undo') : _('Delete') ])
+					}, [ _('Delete') ])
 				]);
 
 				rows.push([
-					E('div', { 'class': 'center' }, [ nid ? nid.toString() : '-' ]),
+					{ cls: 'center', el: !isNaN(nid) ? String(nid) : E('span', { 'class': 'hs-muted' }, [ _('N/A') ]) },
 					hostCell,
-					E('span', { 'class': 'badge label' }, [ uName ]),
+					uName ? E('span', { 'class': headscale_ui.tagClass('info') }, [ uName ]) : E('span', { 'class': 'hs-muted' }, [ _('Unassigned') ]),
 					ipCell,
 					osCell,
-					E('div', { 'class': 'center' }, [ statusBadge ]),
-					E('div', { 'class': 'center' }, [ actionBtns ])
+					{ cls: 'center', el: statusEl },
+					{ cls: 'cbi-section-actions right', el: actionBtns }
 				]);
 			});
 		}
 
-		var emptyMsg = self.isRunning ?
+		var emptyMsg = (self.svcState && self.svcState.running) ?
 			_('No registered nodes found in this Headscale server.') :
 			_('Headscale service is not running, unable to fetch nodes list.');
-		cbi_update_table(self.tableElement, rows, E('em', { 'style': !self.isRunning ? 'color:#a0aec0;' : '' }, [ emptyMsg ]));
+		headscale_ui.setTableRows(self.tableElement, rows, NODE_COLS, emptyMsg);
 	},
 
 	render: function(data) {
 		var self = this;
 		var rawNodes = data[0];
 		var status = data[2] || {};
-		self.isRunning = (status.running === true || status.running === 1);
+		if (status.enabled === undefined)
+			status.enabled = (uci.get('headscale', 'server', 'enabled') === '1');
+		self.svcState = headscale_ui.serviceState(status);
 		self.rawNodes = Array.isArray(rawNodes) ? rawNodes : ((rawNodes && rawNodes.nodes) ? rawNodes.nodes : []);
-		self.stagedRenames = {};
-		self.stagedRoutes = {};
-		self.stagedExpires = {};
-		self.stagedDeletes = {};
-		self.editingRename = {};
-		self.editingRoutes = {};
 
-		self.tableElement = E('table', { 'class': 'table', 'style': 'width:100%;' }, [
+		var pillHead = headscale_ui.panelHead(_('Registered Nodes'), self.rawNodes.length, 'hs_nodes_count');
+		self.countPill = pillHead.querySelector('.hs-count-pill');
+
+		self.h2Badge = E('span', { 'id': 'hs_service_badge' }, []);
+		self.pageNote = headscale_ui.createNote('', '');
+		self.updateHeaderState();
+
+		var refreshBtn = E('button', {
+			'class': 'btn cbi-button cbi-button-neutral',
+			'click': function(ev) {
+				var btn = ev.currentTarget;
+				var old = btn.textContent;
+				btn.disabled = true;
+				btn.textContent = _('Refreshing...');
+				self.refreshAll().then(function() {
+					self.pageNote.show(_('Nodes list refreshed.'), 'info', 3000);
+				}).catch(function(err) {
+					self.pageNote.error(headscale_ui.cleanError(err), true);
+				}).finally(function() {
+					btn.disabled = false;
+					btn.textContent = old;
+				});
+			}
+		}, [ _('Refresh') ]);
+
+		self.tableElement = E('table', { 'class': 'table' }, [
 			E('tr', { 'class': 'tr table-titles' }, [
-				E('th', { 'class': 'th center', 'style': 'width:50px;' }, [ _('ID') ]),
-				E('th', { 'class': 'th', 'style': 'width:190px;' }, [ _('Hostname') ]),
-				E('th', { 'class': 'th', 'style': 'width:110px;' }, [ _('User') ]),
-				E('th', { 'class': 'th' }, [ _('IP Addresses') ]),
-				E('th', { 'class': 'th', 'style': 'width:130px;' }, [ _('OS') ]),
-				E('th', { 'class': 'th center', 'style': 'width:80px;' }, [ _('Status') ]),
-				E('th', { 'class': 'th center nowrap cbi-section-actions', 'style': 'width:230px;' }, [ _('Action') ])
+				E('th', { 'class': 'th center', 'style': 'width:56px;' }, [ _('ID') ]),
+				E('th', { 'class': 'th' }, [ _('Hostname') ]),
+				E('th', { 'class': 'th' }, [ _('User') ]),
+				E('th', { 'class': 'th' }, [ _('IP Addresses & Routes') ]),
+				E('th', { 'class': 'th' }, [ _('OS') ]),
+				E('th', { 'class': 'th center', 'style': 'width:110px;' }, [ _('Status') ]),
+				E('th', { 'class': 'th right nowrap cbi-section-actions' }, [ _('Action') ])
 			])
 		]);
 
 		self.renderTableRows();
 
-		return E('div', { 'class': 'cbi-map' }, [
-			E('h2', {}, [ _('Headscale - Registered Nodes') ]),
+		return E('div', { 'id': 'cbi-headscale', 'class': 'cbi-map hs-view hs-view-dashboard' }, [
+			headscale_ui.styleEl(),
+			E('h2', { 'class': 'hs-page-title' }, [
+				_('Headscale - Registered Nodes'),
+				self.h2Badge
+			]),
 			E('div', { 'class': 'cbi-map-descr' }, [
 				_('Manage all Tailscale client devices and nodes registered to this Headscale server.')
 			]),
-			E('div', { 'class': 'cbi-section' }, [
-				self.tableElement
+			E('div', { 'class': 'hs-tables-box' }, [
+				E('div', { 'class': 'hs-header-bar', 'style': 'margin-bottom:8px;' }, [
+					pillHead,
+					E('div', { 'class': 'hs-toolbar' }, [ refreshBtn ])
+				]),
+				E('div', { 'class': 'hs-panel-body' }, [ self.tableElement ]),
+				self.pageNote.el
 			])
 		]);
 	},
 
-	handleSave: function(ev) {
-		var self = this;
-		var tasks = [];
-
-		Object.keys(self.stagedDeletes).forEach(function(nid) {
-			tasks.push(callDeleteNode(nid));
-		});
-
-		Object.keys(self.stagedExpires).forEach(function(nid) {
-			if (!self.stagedDeletes[nid]) {
-				tasks.push(callExpireNode(nid));
-			}
-		});
-
-		Object.keys(self.stagedRenames).forEach(function(nid) {
-			if (!self.stagedDeletes[nid]) {
-				tasks.push(callRenameNode(nid, self.stagedRenames[nid]));
-			}
-		});
-
-		Object.keys(self.stagedRoutes).forEach(function(nid) {
-			if (!self.stagedDeletes[nid]) {
-				tasks.push(callApproveRoutes(nid, self.stagedRoutes[nid]));
-			}
-		});
-
-		return Promise.all(tasks).then(function() {
-			self.stagedRenames = {};
-			self.stagedRoutes = {};
-			self.stagedExpires = {};
-			self.stagedDeletes = {};
-			self.editingRename = {};
-			self.editingRoutes = {};
-			self.markUciChanged();
-			return uci.save().then(function() {
-				return callListNodes().then(function(data) {
-					self.rawNodes = Array.isArray(data) ? data : ((data && data.nodes) ? data.nodes : []);
-					self.renderTableRows();
-				});
-			});
-		});
-	},
-
-	handleSaveApply: function(ev, mode) {
-		var self = this;
-		return self.handleSave(ev).then(function() {
-			return ui.changes.apply(mode == '0');
-		});
-	},
-
-	handleReset: function(ev) {
-		this.stagedRenames = {};
-		this.stagedRoutes = {};
-		this.stagedExpires = {};
-		this.stagedDeletes = {};
-		this.editingRename = {};
-		this.editingRoutes = {};
-		this.renderTableRows();
-		return uci.unload('headscale');
-	}
+	handleSaveApply: null,
+	handleSave: null,
+	handleReset: null
 });

@@ -1509,3 +1509,315 @@ msgstr ""
 
 
 
+
+msgid "Blocked"
+msgstr ""
+
+msgid "Clearing..."
+msgstr ""
+
+msgid "Control the Headscale service, inspect cluster metrics, or manage WAN firewall access."
+msgstr ""
+
+msgid "Copied to clipboard."
+msgstr ""
+
+msgid "Daemon Output"
+msgstr ""
+
+msgid "Details"
+msgstr ""
+
+msgid "Disabled"
+msgstr ""
+
+msgid "Enabled"
+msgstr ""
+
+msgid "HTTP coordination bind address"
+msgstr ""
+
+msgid "Headscale failed to stay running. Check Settings or Log tab for details."
+msgstr ""
+
+msgid "Headscale service is currently stopped. Start the service on Overview to manage live nodes."
+msgstr ""
+
+msgid "Headscale service is running."
+msgstr ""
+
+msgid "Headscale service is stopped. Please start the service first."
+msgstr ""
+
+msgid "Headscale service is stopped. Start the service on Overview before creating or removing users."
+msgstr ""
+
+msgid "Headscale service is stopped. Start the service on Overview to generate or expire keys."
+msgstr ""
+
+msgid "Headscale service restarted."
+msgstr ""
+
+msgid "Headscale service stopped."
+msgstr ""
+
+msgid "Installed Headscale binary"
+msgstr ""
+
+msgid "Internal mesh DNS suffix"
+msgstr ""
+
+msgid "Item"
+msgstr ""
+
+msgid "Join command copied to clipboard."
+msgstr ""
+
+msgid "No action"
+msgstr ""
+
+msgid "No data available."
+msgstr ""
+
+msgid "No service details available."
+msgstr ""
+
+msgid "Node changes saved."
+msgstr ""
+
+msgid "Not detected"
+msgstr ""
+
+msgid "Not recorded"
+msgstr ""
+
+msgid "Please create a user first before generating a pre-auth key."
+msgstr ""
+
+msgid "Port mismatch, sync recommended"
+msgstr ""
+
+msgid "Pre-auth key copied to clipboard."
+msgstr ""
+
+msgid "Process active"
+msgstr ""
+
+msgid "Refreshing..."
+msgstr ""
+
+msgid "Restarting..."
+msgstr ""
+
+msgid "Rule staged. Click \"Save & Apply\" below to activate."
+msgstr ""
+
+msgid "Running"
+msgstr ""
+
+msgid "STUN port: "
+msgstr ""
+
+msgid "Server URL Quick Reference"
+msgstr ""
+
+msgid "Service Details & Endpoints"
+msgstr ""
+
+msgid "Service action failed."
+msgstr ""
+
+msgid "Starting..."
+msgstr ""
+
+msgid "Stopped"
+msgstr ""
+
+msgid "Stopping..."
+msgstr ""
+
+msgid "Unassigned"
+msgstr ""
+
+msgid "Unnamed"
+msgstr ""
+
+msgid "Using public DERP relays"
+msgstr ""
+
+msgid "Value"
+msgstr ""
+
+msgid "ACL policy validated and applied without restarting Headscale."
+msgstr ""
+
+msgid "Absolute path to TLS certificate file (.crt / .pem). Leave empty to disable or use system cert."
+msgstr ""
+
+msgid "Absolute path to TLS private key file (.key). Leave empty to disable or use system key."
+msgstr ""
+
+msgid "Additional Custom Routes (comma-separated, optional)"
+msgstr ""
+
+msgid "Approved"
+msgstr ""
+
+msgid "Approved route"
+msgstr ""
+
+msgid "Approved routes updated for \"%s\"."
+msgstr ""
+
+msgid "Automatically open WAN firewall ports for Headscale and embedded STUN/DERP when applied."
+msgstr ""
+
+msgid "Cannot switch to Visual mode: invalid HuJSON syntax in editor."
+msgstr ""
+
+msgid "Creating..."
+msgstr ""
+
+msgid "Delete user \"%s\"? All nodes and pre-auth keys belonging to this user may be affected."
+msgstr ""
+
+msgid "Deleting..."
+msgstr ""
+
+msgid "Enter a new hostname for node #%s:"
+msgstr ""
+
+msgid "Existing ACL file could not be parsed cleanly; opened in Raw HuJSON mode to preserve your rules."
+msgstr ""
+
+msgid "Exit Node"
+msgstr ""
+
+msgid "Expire Pre-Auth Key"
+msgstr ""
+
+msgid "Failed to create user."
+msgstr ""
+
+msgid "Failed to delete user."
+msgstr ""
+
+msgid "Failed to expire pre-auth key."
+msgstr ""
+
+msgid "Failed to generate pre-auth key."
+msgstr ""
+
+msgid "Failed to rename node."
+msgstr ""
+
+msgid "Failed to update routes."
+msgstr ""
+
+msgid "Force node \"%s\" to log out and re-authenticate?"
+msgstr ""
+
+msgid "Generating..."
+msgstr ""
+
+msgid "Headscale service is disabled. Enable and start the service on Overview before managing users."
+msgstr ""
+
+msgid "Headscale service is disabled. Enable and start the service on Overview to generate or expire keys."
+msgstr ""
+
+msgid "Headscale service is disabled. Enable and start the service on Overview to manage live nodes."
+msgstr ""
+
+msgid "IP Addresses & Routes"
+msgstr ""
+
+msgid "Immediately expire key #%s for user \"%s\"? New devices will no longer be able to register with it."
+msgstr ""
+
+msgid "Invalid HuJSON policy syntax. Please fix formatting errors before applying."
+msgstr ""
+
+msgid "Node \"%s\" deleted."
+msgstr ""
+
+msgid "Node \"%s\" expired."
+msgstr ""
+
+msgid "Node renamed to \"%s\"."
+msgstr ""
+
+msgid "Nodes list refreshed."
+msgstr ""
+
+msgid "Only enable this when Server URL uses https://; otherwise clients connecting over HTTP will fail."
+msgstr ""
+
+msgid "Operation failed."
+msgstr ""
+
+msgid "Pending approval"
+msgstr ""
+
+msgid "Permanently delete node \"%s\" (#%s) from Headscale?"
+msgstr ""
+
+msgid "Please enter a valid hostname."
+msgstr ""
+
+msgid "Policy file contains syntax errors or unsupported formatting. Switch to Raw HuJSON mode to inspect and edit safely."
+msgstr ""
+
+msgid "Policy file could not be parsed visually. Switch to Raw HuJSON mode to edit and apply."
+msgstr ""
+
+msgid "Policy validation failed."
+msgstr ""
+
+msgid "Pre-Auth Key Generated (copy now):"
+msgstr ""
+
+msgid "Pre-auth key expired."
+msgstr ""
+
+msgid "Pre-auth key generated for user \"%s\"."
+msgstr ""
+
+msgid "Pre-auth keys list refreshed."
+msgstr ""
+
+msgid "Raw HuJSON"
+msgstr ""
+
+msgid "Raw HuJSON Policy Editor"
+msgstr ""
+
+msgid "Rule added locally. Click \"Validate & Apply Policy\" to activate."
+msgstr ""
+
+msgid "Rule removed locally. Click \"Validate & Apply Policy\" to take effect."
+msgstr ""
+
+msgid "Select advertised routes to approve for this node:"
+msgstr ""
+
+msgid "Switch to Raw HuJSON mode to fix syntax before adding visual rules."
+msgstr ""
+
+msgid "This node has not advertised any subnet or exit routes yet."
+msgstr ""
+
+msgid "User \"%s\" created."
+msgstr ""
+
+msgid "User \"%s\" deleted."
+msgstr ""
+
+msgid "User list refreshed."
+msgstr ""
+
+msgid "Validate & Apply Policy"
+msgstr ""
+
+msgid "Visual Rules"
+msgstr ""

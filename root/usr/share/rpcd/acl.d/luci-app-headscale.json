@@ -4,27 +4,47 @@
 		"read": {
 			"uci": [ "headscale", "firewall" ],
 			"ubus": {
-				"luci.headscale": [ "*" ],
-				"service": [ "list" ],
-				"file": [ "read", "list", "stat" ]
+				"luci.headscale": [
+					"detect_certs",
+					"get_status",
+					"list_nodes",
+					"list_users",
+					"list_preauthkeys",
+					"get_acl",
+					"get_log",
+					"get_firewall_status"
+				],
+				"service": [ "list" ]
 			},
 			"file": {
 				"/var/etc/headscale/config.yaml": [ "read" ],
 				"/etc/headscale/acl.hujson": [ "read" ],
+				"/var/log/headscale": [ "list" ],
 				"/var/log/headscale/*": [ "read" ]
 			}
 		},
 		"write": {
 			"uci": [ "headscale", "firewall" ],
 			"ubus": {
-				"luci.headscale": [ "*" ]
+				"luci.headscale": [
+					"service_action",
+					"delete_node",
+					"expire_node",
+					"rename_node",
+					"approve_routes",
+					"create_user",
+					"delete_user",
+					"create_preauthkey",
+					"expire_preauthkey",
+					"set_acl",
+					"set_firewall"
+				]
 			},
 			"file": {
 				"/etc/headscale/acl.hujson": [ "write" ],
-				"/etc/init.d/firewall reload": [ "exec" ],
-				"/etc/init.d/firewall restart": [ "exec" ],
-				"/sbin/fw4 reload": [ "exec" ],
-				"/sbin/fw3 reload": [ "exec" ]
+				"/etc/init.d/firewall": [ "exec" ],
+				"/sbin/fw4": [ "exec" ],
+				"/sbin/fw3": [ "exec" ]
 			}
 		}
 	}

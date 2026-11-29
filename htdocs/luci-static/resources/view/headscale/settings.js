@@ -8,12 +8,14 @@
 'require view';
 'require form';
 'require uci';
+'require ui';
 'require rpc';
+'require headscale_ui';
 
 var callSetFirewall = rpc.declare({
 	object: 'luci.headscale',
 	method: 'set_firewall',
-	params: [ 'enabled', 'port', 'stun_port' ],
+	params: [ 'enabled', 'port', 'stun_port', 'skip_headscale_commit' ],
 	expect: { code: 0 }
 });
 
@@ -24,9 +26,12 @@ var callDetectCerts = rpc.declare({
 });
 
 return view.extend({
+	initialOpenFw: false,
+
 	load: function() {
 		return Promise.all([
-			callDetectCerts()
+			callDetectCerts(),
+			uci.load('headscale')
 		]);
 	},
 
@@ -34,17 +39,18 @@ return view.extend({
 		var certInfo = data[0] || {};
 		var m, s, o;
 
+		this.initialOpenFw = (uci.get('headscale', 'server', 'open_firewall') === '1');
+
 		m = new form.Map('headscale', _('Headscale - Settings'),
 			_('Configure Headscale coordination server options, IP allocation, MagicDNS, and DERP relays.'));
 
-		// Tabbed Section
-		s = m.section(form.NamedSection, 'server', 'headscale', _('General Settings'));
+		// Tabbed Section (omit redundant section title so segmented tabs sit cleanly under description)
+		s = m.section(form.NamedSection, 'server', 'headscale');
 		s.tab('general', _('General'));
 		s.tab('ip_prefixes', _('IP Allocation'));
 		s.tab('dns', _('MagicDNS'));
 		s.tab('derp', _('DERP Relay'));
 		s.tab('tls', _('TLS / Security'));
-		s.tab('log', _('Logging'));
 
 		// ------------------- General Tab -------------------
 		o = s.taboption('general', form.Flag, 'enabled', _('Enable Headscale Service'),
@@ -52,16 +58,9 @@ return view.extend({
 		o.rmempty = false;
 
 		o = s.taboption('general', form.Flag, 'open_firewall', _('Open Firewall Port'),
-			_('Automatically open WAN firewall port (TCP 8188) to allow external devices to connect.'));
+			_('Automatically open WAN firewall ports for Headscale and embedded STUN/DERP when applied.'));
 		o.default = '0';
-		o.write = function(section_id, formvalue) {
-			uci.set('headscale', section_id, 'open_firewall', formvalue);
-			var listenAddr = this.section.formvalue(section_id, 'listen_addr') || uci.get('headscale', section_id, 'listen_addr') || '0.0.0.0:8188';
-			var listenPort = (listenAddr.indexOf(':') !== -1) ? listenAddr.split(':').pop() : '8188';
-			var stunAddr = uci.get('headscale', 'derp', 'stun_listen_addr') || '0.0.0.0:3478';
-			var stunPort = (stunAddr.indexOf(':') !== -1) ? stunAddr.split(':').pop() : '3478';
-			return callSetFirewall(formvalue === '1', listenPort, stunPort);
-		};
+		o.rmempty = false;
 
 		o = s.taboption('general', form.Value, 'server_url', _('Server URL'),
 			_('The URL clients will connect to. Example: http://192.168.1.1:8188 or https://headscale.example.com') + (certInfo.domain ? (' (' + _('Detected SSL Domain: ') + certInfo.domain + ')') : ''));
@@ -96,7 +95,7 @@ return view.extend({
 		o.value('json', _('JSON'));
 		o.default = 'text';
 
-		o = s.taboption('general', form.Value, 'ephemeral_timeout', _('Ephemeral Node Inactivity Timeout'),
+		o = s.taboption('general', form.Value, 'ephemeral_node_inactivity_timeout', _('Ephemeral Node Inactivity Timeout'),
 			_('Timeout after which inactive ephemeral nodes are automatically deleted (e.g. 30m, 1h).'));
 		o.placeholder = '30m';
 		o.default = '30m';
@@ -213,38 +212,44 @@ return view.extend({
 			_('No system SSL certificate detected at default paths (/etc/uhttpd.crt).');
 
 		o = s.taboption('tls', form.Flag, 'use_system_cert', _('Use System Web SSL Certificate (uhttpd / Nginx)'),
-			certStatusDesc + ' ' + _('When HTTPS is enabled, automatically use router system certificates.'));
-		o.default = certInfo.found ? '1' : '0';
+			certStatusDesc + ' ' + _('Only enable this when Server URL uses https://; otherwise clients connecting over HTTP will fail.'));
+		o.default = '0';
+		o.rmempty = false;
 
 		o = s.taboption('tls', form.Value, 'tls_cert_path', _('Custom TLS Certificate Path'),
-			_('Absolute path to TLS certificate file (.crt / .pem). Leave empty to use system cert.'));
+			_('Absolute path to TLS certificate file (.crt / .pem). Leave empty to disable or use system cert.'));
 		o.placeholder = certInfo.found ? certInfo.cert : '/etc/headscale/tls.crt';
 		o.depends('use_system_cert', '0');
 
 		o = s.taboption('tls', form.Value, 'tls_key_path', _('Custom TLS Key Path'),
-			_('Absolute path to TLS private key file (.key). Leave empty to use system key.'));
+			_('Absolute path to TLS private key file (.key). Leave empty to disable or use system key.'));
 		o.placeholder = certInfo.found ? certInfo.key : '/etc/headscale/tls.key';
 		o.depends('use_system_cert', '0');
 
-		// ------------------- Log Tab -------------------
-		o = s.taboption('log', form.ListValue, 'level', _('Log Level'),
-			_('Verbosity of the daemon log (Set to Debug when troubleshooting).'));
-		o.uciconfig = 'headscale';
-		o.ucisection = 'log';
-		o.value('debug', _('Debug (Detailed)'));
-		o.value('info', _('Info (Standard)'));
-		o.value('warn', _('Warn (Warnings Only)'));
-		o.value('error', _('Error (Errors Only)'));
-		o.default = 'info';
+		return m.render().then(function(node) {
+			node.classList.add('hs-view-settings');
+			node.insertBefore(headscale_ui.styleEl(), node.firstChild);
+			return node;
+		});
+	},
 
-		o = s.taboption('log', form.ListValue, 'format', _('Log Format'),
-			_('Format of daemon logs.'));
-		o.uciconfig = 'headscale';
-		o.ucisection = 'log';
-		o.value('text', _('Plain Text'));
-		o.value('json', _('JSON (Structured Data)'));
-		o.default = 'text';
+	handleSaveApply: function(ev, mode) {
+		var self = this;
+		return this.handleSave(ev).then(function() {
+			var openFw = (uci.get('headscale', 'server', 'open_firewall') === '1');
+			var listenAddr = uci.get('headscale', 'server', 'listen_addr') || '0.0.0.0:8188';
+			var stunAddr = uci.get('headscale', 'derp', 'stun_listen_addr') || '0.0.0.0:3478';
+			var listenPort = headscale_ui.parsePort(listenAddr, '8188');
+			var stunPort = headscale_ui.parsePort(stunAddr, '3478');
 
-		return m.render();
+			var syncFw = (openFw || openFw !== self.initialOpenFw)
+				? callSetFirewall(openFw, listenPort, stunPort, true)
+				: Promise.resolve();
+
+			return syncFw.then(function() {
+				self.initialOpenFw = openFw;
+				return ui.changes.apply(mode == '0');
+			});
+		});
 	}
 });

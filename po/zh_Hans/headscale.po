@@ -1887,3 +1887,315 @@ msgstr "暂存的更改只有在“保存并应用”后才会真正生效。"
 
 msgid "Invalid expiration format. Examples: 1h, 24h, 720h (30 days)."
 msgstr "有效期格式无效。例如：1h、24h、720h（30 天）。"
+
+msgid "Blocked"
+msgstr "已拦截"
+
+msgid "Clearing..."
+msgstr "正在清空..."
+
+msgid "Control the Headscale service, inspect cluster metrics, or manage WAN firewall access."
+msgstr "控制 Headscale 服务启停、查看集群核心指标或管理 WAN 防火墙访问。"
+
+msgid "Copied to clipboard."
+msgstr "已复制到剪贴板。"
+
+msgid "Daemon Output"
+msgstr "守护进程输出"
+
+msgid "Details"
+msgstr "说明"
+
+msgid "Disabled"
+msgstr "已禁用"
+
+msgid "Enabled"
+msgstr "已启用"
+
+msgid "HTTP coordination bind address"
+msgstr "HTTP 控制协调监听地址"
+
+msgid "Headscale failed to stay running. Check Settings or Log tab for details."
+msgstr "Headscale 启动后未能保持运行，请检查「设置」或「日志」页了解详情。"
+
+msgid "Headscale service is currently stopped. Start the service on Overview to manage live nodes."
+msgstr "Headscale 服务当前已停止，请先在「概览」页启动服务以管理在线节点。"
+
+msgid "Headscale service is running."
+msgstr "Headscale 服务正在运行。"
+
+msgid "Headscale service is stopped. Please start the service first."
+msgstr "Headscale 服务未运行，请先启动服务。"
+
+msgid "Headscale service is stopped. Start the service on Overview before creating or removing users."
+msgstr "Headscale 服务已停止，请先在「概览」页启动服务后再创建或删除用户。"
+
+msgid "Headscale service is stopped. Start the service on Overview to generate or expire keys."
+msgstr "Headscale 服务已停止，请先在「概览」页启动服务后再生成或注销密钥。"
+
+msgid "Headscale service restarted."
+msgstr "Headscale 服务已重启。"
+
+msgid "Headscale service stopped."
+msgstr "Headscale 服务已停止。"
+
+msgid "Installed Headscale binary"
+msgstr "已安装的 Headscale 主程序"
+
+msgid "Internal mesh DNS suffix"
+msgstr "内网 Mesh DNS 后缀"
+
+msgid "Item"
+msgstr "项目"
+
+msgid "Join command copied to clipboard."
+msgstr "接入命令已复制到剪贴板。"
+
+msgid "No action"
+msgstr "无可用操作"
+
+msgid "No data available."
+msgstr "暂无数据。"
+
+msgid "No service details available."
+msgstr "暂无服务详情。"
+
+msgid "Node changes saved."
+msgstr "节点变更已保存。"
+
+msgid "Not detected"
+msgstr "未检测到"
+
+msgid "Not recorded"
+msgstr "未记录"
+
+msgid "Please create a user first before generating a pre-auth key."
+msgstr "请先创建一个用户，再生成预授权密钥。"
+
+msgid "Port mismatch, sync recommended"
+msgstr "端口不一致，建议同步规则"
+
+msgid "Pre-auth key copied to clipboard."
+msgstr "预授权密钥已复制到剪贴板。"
+
+msgid "Process active"
+msgstr "进程运行中"
+
+msgid "Refreshing..."
+msgstr "正在刷新..."
+
+msgid "Restarting..."
+msgstr "正在重启..."
+
+msgid "Rule staged. Click \"Save & Apply\" below to activate."
+msgstr "规则已暂存，请点击下方「保存并应用」使其生效。"
+
+msgid "Running"
+msgstr "运行中"
+
+msgid "STUN port: "
+msgstr "STUN 端口："
+
+msgid "Server URL Quick Reference"
+msgstr "服务端地址速查"
+
+msgid "Service Details & Endpoints"
+msgstr "服务详情与接入端点"
+
+msgid "Service action failed."
+msgstr "服务操作失败。"
+
+msgid "Starting..."
+msgstr "正在启动..."
+
+msgid "Stopped"
+msgstr "已停止"
+
+msgid "Stopping..."
+msgstr "正在停止..."
+
+msgid "Unassigned"
+msgstr "未分配"
+
+msgid "Unnamed"
+msgstr "未命名"
+
+msgid "Using public DERP relays"
+msgstr "当前使用公共 DERP 中继"
+
+msgid "Value"
+msgstr "当前值"
+
+msgid "ACL policy validated and applied without restarting Headscale."
+msgstr "ACL 策略已校验并热生效（未重启 Headscale 服务）。"
+
+msgid "Absolute path to TLS certificate file (.crt / .pem). Leave empty to disable or use system cert."
+msgstr "TLS 证书文件的绝对路径（.crt / .pem），留空则不配置自定义证书或使用系统证书。"
+
+msgid "Absolute path to TLS private key file (.key). Leave empty to disable or use system key."
+msgstr "TLS 私钥文件的绝对路径（.key），留空则不配置自定义私钥或使用系统私钥。"
+
+msgid "Additional Custom Routes (comma-separated, optional)"
+msgstr "额外自定义路由（英文逗号分隔，可选）"
+
+msgid "Approved"
+msgstr "已批准"
+
+msgid "Approved route"
+msgstr "已批准路由"
+
+msgid "Approved routes updated for \"%s\"."
+msgstr "已更新节点「%s」的批准路由。"
+
+msgid "Automatically open WAN firewall ports for Headscale and embedded STUN/DERP when applied."
+msgstr "保存并应用时自动放行 Headscale 及内置 STUN/DERP 的 WAN 口防火墙端口。"
+
+msgid "Cannot switch to Visual mode: invalid HuJSON syntax in editor."
+msgstr "无法切换到可视化模式：编辑器中的 HuJSON 语法无效。"
+
+msgid "Creating..."
+msgstr "正在创建..."
+
+msgid "Delete user \"%s\"? All nodes and pre-auth keys belonging to this user may be affected."
+msgstr "确定要删除用户「%s」吗？该用户下的节点和预授权密钥可能受影响。"
+
+msgid "Deleting..."
+msgstr "正在删除..."
+
+msgid "Enter a new hostname for node #%s:"
+msgstr "请输入节点 #%s 的新主机名："
+
+msgid "Existing ACL file could not be parsed cleanly; opened in Raw HuJSON mode to preserve your rules."
+msgstr "现有 ACL 文件未能被可视化解析，已自动以原始 HuJSON 模式打开以完整保留原有规则。"
+
+msgid "Exit Node"
+msgstr "出口节点"
+
+msgid "Expire Pre-Auth Key"
+msgstr "注销预授权密钥"
+
+msgid "Failed to create user."
+msgstr "创建用户失败。"
+
+msgid "Failed to delete user."
+msgstr "删除用户失败。"
+
+msgid "Failed to expire pre-auth key."
+msgstr "注销预授权密钥失败。"
+
+msgid "Failed to generate pre-auth key."
+msgstr "生成预授权密钥失败。"
+
+msgid "Failed to rename node."
+msgstr "重命名节点失败。"
+
+msgid "Failed to update routes."
+msgstr "更新节点路由失败。"
+
+msgid "Force node \"%s\" to log out and re-authenticate?"
+msgstr "确定强制节点「%s」下线并要求重新认证吗？"
+
+msgid "Generating..."
+msgstr "正在生成..."
+
+msgid "Headscale service is disabled. Enable and start the service on Overview before managing users."
+msgstr "Headscale 服务已禁用，请先在「概览」页启用并启动服务后再管理用户。"
+
+msgid "Headscale service is disabled. Enable and start the service on Overview to generate or expire keys."
+msgstr "Headscale 服务已禁用，请先在「概览」页启用并启动服务后再生成或注销密钥。"
+
+msgid "Headscale service is disabled. Enable and start the service on Overview to manage live nodes."
+msgstr "Headscale 服务已禁用，请先在「概览」页启用并启动服务后再管理在线节点。"
+
+msgid "IP Addresses & Routes"
+msgstr "虚拟 IP 与路由"
+
+msgid "Immediately expire key #%s for user \"%s\"? New devices will no longer be able to register with it."
+msgstr "确定立即注销用户「%s」的密钥 #%s 吗？注销后新设备将无法再使用它注册。"
+
+msgid "Invalid HuJSON policy syntax. Please fix formatting errors before applying."
+msgstr "HuJSON 策略语法无效，请修正格式错误后再应用。"
+
+msgid "Node \"%s\" deleted."
+msgstr "节点「%s」已删除。"
+
+msgid "Node \"%s\" expired."
+msgstr "节点「%s」已强制过期。"
+
+msgid "Node renamed to \"%s\"."
+msgstr "节点已重命名为「%s」。"
+
+msgid "Nodes list refreshed."
+msgstr "节点列表已刷新。"
+
+msgid "Only enable this when Server URL uses https://; otherwise clients connecting over HTTP will fail."
+msgstr "仅当 Server URL 使用 https:// 时才建议启用；否则 HTTP 客户端将无法连接。"
+
+msgid "Operation failed."
+msgstr "操作失败。"
+
+msgid "Pending approval"
+msgstr "待审批"
+
+msgid "Permanently delete node \"%s\" (#%s) from Headscale?"
+msgstr "确定从 Headscale 永久删除节点「%s」（#%s）吗？"
+
+msgid "Please enter a valid hostname."
+msgstr "请输入有效的主机名。"
+
+msgid "Policy file contains syntax errors or unsupported formatting. Switch to Raw HuJSON mode to inspect and edit safely."
+msgstr "策略文件包含语法错误或不支持的格式，请切换到原始 HuJSON 模式安全查看与编辑。"
+
+msgid "Policy file could not be parsed visually. Switch to Raw HuJSON mode to edit and apply."
+msgstr "策略文件无法通过可视化解析，请切换到原始 HuJSON 模式进行编辑和应用。"
+
+msgid "Policy validation failed."
+msgstr "策略语法校验失败。"
+
+msgid "Pre-Auth Key Generated (copy now):"
+msgstr "预授权密钥已生成（可立即复制）："
+
+msgid "Pre-auth key expired."
+msgstr "预授权密钥已注销。"
+
+msgid "Pre-auth key generated for user \"%s\"."
+msgstr "已为用户「%s」生成预授权密钥。"
+
+msgid "Pre-auth keys list refreshed."
+msgstr "预授权密钥列表已刷新。"
+
+msgid "Raw HuJSON"
+msgstr "原始 HuJSON"
+
+msgid "Raw HuJSON Policy Editor"
+msgstr "原始 HuJSON 策略编辑器"
+
+msgid "Rule added locally. Click \"Validate & Apply Policy\" to activate."
+msgstr "规则已添加到列表，请点击上方「校验并应用策略」使其生效。"
+
+msgid "Rule removed locally. Click \"Validate & Apply Policy\" to take effect."
+msgstr "规则已从列表移除，请点击上方「校验并应用策略」使其生效。"
+
+msgid "Select advertised routes to approve for this node:"
+msgstr "勾选要为该节点放行的广播子网路由："
+
+msgid "Switch to Raw HuJSON mode to fix syntax before adding visual rules."
+msgstr "请先切换到原始 HuJSON 模式修复语法，再使用可视化添加规则。"
+
+msgid "This node has not advertised any subnet or exit routes yet."
+msgstr "该节点暂未广播任何子网或出口路由。"
+
+msgid "User \"%s\" created."
+msgstr "用户「%s」已创建。"
+
+msgid "User \"%s\" deleted."
+msgstr "用户「%s」已删除。"
+
+msgid "User list refreshed."
+msgstr "用户列表已刷新。"
+
+msgid "Validate & Apply Policy"
+msgstr "校验并应用策略"
+
+msgid "Visual Rules"
+msgstr "可视化规则"

@@ -9,6 +9,7 @@
 'require rpc';
 'require poll';
 'require ui';
+'require headscale_ui';
 
 var callGetLog = rpc.declare({
 	object: 'luci.headscale',
@@ -24,12 +25,10 @@ var callCleanLog = rpc.declare({
 });
 
 function extractLogString(res) {
-	if (typeof(res) === 'string') {
+	if (typeof(res) === 'string')
 		return res;
-	}
-	if (res && typeof(res.log) === 'string') {
+	if (res && typeof(res.log) === 'string')
 		return res.log;
-	}
 	return '';
 }
 
@@ -40,36 +39,27 @@ return view.extend({
 
 	render: function(initialData) {
 		var rawLogText = extractLogString(initialData);
+		var logNote = headscale_ui.createNote('', '');
+		var countPill = E('span', { 'class': 'hs-count-pill', 'id': 'hs_log_count' }, [ '0' ]);
 
-		var viewRoot = E('div', { 'class': 'cbi-map' }, [
-			E('h2', {}, [ _('Headscale - System Logs') ]),
-			E('div', { 'class': 'cbi-map-descr' }, [
-				_('Live output and connection logs from the Headscale daemon.')
-			])
-		]);
-
-		// Filter Input
 		var filterInput = E('input', {
 			'type': 'text',
 			'class': 'cbi-input-text',
 			'placeholder': _('Filter log entries...'),
-			'style': 'width:220px;'
+			'style': 'width:200px;'
 		});
 
-		// Line Count Select
 		var lineSelect = E('select', { 'class': 'cbi-input-select' }, [
 			E('option', { 'value': '50' }, [ _('50 lines') ]),
 			E('option', { 'value': '100' }, [ _('100 lines') ]),
-			E('option', { 'value': '200', 'selected': '' }, [ _('200 lines') ]),
+			E('option', { 'value': '200', 'selected': 'selected' }, [ _('200 lines') ]),
 			E('option', { 'value': '500' }, [ _('500 lines') ]),
 			E('option', { 'value': '1000' }, [ _('1000 lines') ])
 		]);
 
-		// Standard Textarea Log Output Box
 		var logTextarea = E('textarea', {
 			'id': 'headscale_log_view',
-			'class': 'cbi-input-textarea',
-			'style': 'width:100%;font-family:monospace;font-size:12px;line-height:1.4em;resize:vertical;',
+			'class': 'hs-log-textarea',
 			'readonly': 'readonly',
 			'wrap': 'off',
 			'rows': 25
@@ -77,13 +67,15 @@ return view.extend({
 
 		function updateLogDisplay() {
 			var filter = filterInput.value.trim().toLowerCase();
+			var lines = rawLogText ? rawLogText.split('\n').filter(function(l) { return l.length > 0; }) : [];
 			if (!filter) {
+				countPill.textContent = String(lines.length);
 				logTextarea.value = rawLogText || _('No log entries found.');
 			} else {
-				var lines = rawLogText.split('\n');
 				var filtered = lines.filter(function(line) {
 					return line.toLowerCase().indexOf(filter) !== -1;
 				});
+				countPill.textContent = String(filtered.length);
 				logTextarea.value = filtered.length > 0 ? filtered.join('\n') : _('No matching log entries found.');
 			}
 		}
@@ -95,82 +87,76 @@ return view.extend({
 			return callGetLog(count).then(function(res) {
 				var newLog = extractLogString(res);
 				if (newLog !== undefined) {
-					var isScrolledToBottom = (logTextarea.scrollHeight - logTextarea.clientHeight) <= (logTextarea.scrollTop + 30);
+					var isAtBottom = (logTextarea.scrollHeight - logTextarea.clientHeight - logTextarea.scrollTop) < 24;
 					rawLogText = newLog;
 					updateLogDisplay();
-					if (isScrolledToBottom) {
+					if (isAtBottom)
 						logTextarea.scrollTop = logTextarea.scrollHeight;
-					}
 				}
+			}).catch(function(err) {
+				logNote.error(headscale_ui.cleanError(err), true);
 			});
 		}
 
 		lineSelect.addEventListener('change', fetchLogs);
 
-		// Scroll to Head Button
 		var scrollUpButton = E('button', {
 			'class': 'btn cbi-button cbi-button-neutral',
-			'style': 'margin-right:6px;',
-			'click': function() {
-				logTextarea.scrollTop = 0;
-			}
+			'click': function() { logTextarea.scrollTop = 0; }
 		}, [ _('Scroll to head') ]);
 
-		// Scroll to Tail Button
 		var scrollDownButton = E('button', {
 			'class': 'btn cbi-button cbi-button-neutral',
-			'style': 'margin-right:6px;',
-			'click': function() {
-				logTextarea.scrollTop = logTextarea.scrollHeight;
-			}
+			'click': function() { logTextarea.scrollTop = logTextarea.scrollHeight; }
 		}, [ _('Scroll to tail') ]);
 
-		// Refresh Button
 		var refreshBtn = E('button', {
 			'class': 'btn cbi-button cbi-button-action',
-			'style': 'margin-right:6px;',
-			'click': function() {
+			'click': function(ev) {
+				var btn = ev.currentTarget;
+				var oldLabel = btn.textContent;
+				btn.disabled = true;
+				btn.textContent = _('Refreshing...');
 				return fetchLogs().then(function() {
 					logTextarea.scrollTop = logTextarea.scrollHeight;
+				}).finally(function() {
+					btn.disabled = false;
+					btn.textContent = oldLabel;
 				});
 			}
 		}, [ _('Refresh') ]);
 
-		// Copy Button
 		var copyBtn = E('button', {
 			'class': 'btn cbi-button cbi-button-neutral',
-			'style': 'margin-right:6px;',
-			'click': function() {
-				navigator.clipboard.writeText(logTextarea.value).then(function() {
-					ui.addNotification(null, E('p', {}, [ _('Log copied to clipboard.') ]), 'info');
-				}).catch(function() {
-					logTextarea.select();
-					document.execCommand('copy');
-					ui.addNotification(null, E('p', {}, [ _('Log copied to clipboard.') ]), 'info');
-				});
+			'click': function(ev) {
+				headscale_ui.copyText(logTextarea.value, logNote, _('Log copied to clipboard.'), ev.currentTarget);
 			}
 		}, [ _('Copy') ]);
 
-		// Clear Logs Button
 		var clearBtn = E('button', {
-			'class': 'btn cbi-button cbi-button-remove',
+			'class': 'btn cbi-button cbi-button-negative',
 			'click': function() {
 				ui.showModal(_('Clear Logs'), [
-					E('p', {}, [ _('Are you sure you want to clear the Headscale log entries?') ]),
-					E('div', { 'class': 'right' }, [
+					E('p', { 'style': 'margin:0;' }, [ _('Are you sure you want to clear the Headscale log entries?') ]),
+					E('div', { 'class': 'button-row right' }, [
 						E('button', {
 							'class': 'btn cbi-button cbi-button-neutral',
-							'style': 'margin-right:8px;',
 							'click': ui.hideModal
 						}, [ _('Cancel') ]),
 						E('button', {
-							'class': 'btn cbi-button cbi-button-remove',
-							'click': function() {
-								ui.hideModal();
+							'class': 'btn cbi-button cbi-button-negative',
+							'click': function(ev) {
+								var btn = ev.currentTarget;
+								btn.disabled = true;
+								btn.textContent = _('Clearing...');
 								callCleanLog().then(function() {
+									ui.hideModal();
 									rawLogText = '';
 									updateLogDisplay();
-									ui.addNotification(null, E('p', {}, [ _('Log cleared successfully.') ]), 'info');
+									logNote.show(_('Log cleared successfully.'), 'ok', 4500);
+								}).catch(function(err) {
+									ui.hideModal();
+									logNote.error(headscale_ui.cleanError(err), true);
 								});
 							}
 						}, [ _('Clear') ])
@@ -179,16 +165,15 @@ return view.extend({
 			}
 		}, [ _('Clear Logs') ]);
 
-		// Standard OpenWrt CBI Section
-		var section = E('div', { 'class': 'cbi-section' }, [
-			E('div', { 'class': 'cbi-section-descr', 'style': 'display:flex;justify-content:space-between;align-items:center;margin-bottom:12px;flex-wrap:wrap;gap:8px;' }, [
-				E('div', { 'style': 'display:flex;align-items:center;gap:6px;' }, [
-					E('label', {}, [ _('Filter: ') ]),
-					filterInput,
-					E('label', { 'style': 'margin-left:6px;' }, [ _('Rows: ') ]),
-					lineSelect
+		var logCard = E('div', { 'class': 'hs-log-card' }, [
+			E('div', { 'class': 'hs-log-head' }, [
+				E('div', { 'class': 'hs-log-title' }, [
+					E('span', {}, [ _('Daemon Output') ]),
+					countPill
 				]),
-				E('div', { 'style': 'display:flex;align-items:center;gap:4px;flex-wrap:wrap;' }, [
+				E('div', { 'class': 'hs-toolbar' }, [
+					filterInput,
+					lineSelect,
 					scrollUpButton,
 					scrollDownButton,
 					refreshBtn,
@@ -196,34 +181,39 @@ return view.extend({
 					clearBtn
 				])
 			]),
-			E('div', { 'class': 'cbi-section-node' }, [
-				logTextarea
+			E('div', { 'class': 'hs-log-body' }, [
+				logTextarea,
+				logNote.el
 			])
 		]);
 
-		viewRoot.appendChild(section);
+		var viewRoot = E('div', { 'id': 'cbi-headscale', 'class': 'cbi-map hs-view hs-view-dashboard' }, [
+			headscale_ui.styleEl(),
+			E('h2', { 'class': 'hs-page-title' }, [ _('Headscale - System Logs') ]),
+			E('div', { 'class': 'cbi-map-descr' }, [
+				_('Live output and connection logs from the Headscale daemon.')
+			]),
+			E('div', { 'class': 'hs-panel' }, [ logCard ])
+		]);
 
-		// Initial display & scroll to bottom
 		updateLogDisplay();
 		setTimeout(function() {
 			logTextarea.scrollTop = logTextarea.scrollHeight;
 		}, 100);
 
-		// Background polling every 3 seconds (OpenWrt standard poll mechanism)
 		poll.add(function() {
 			var count = parseInt(lineSelect.value, 10) || 200;
 			return callGetLog(count).then(function(res) {
 				var polledLog = extractLogString(res);
-				if (polledLog && polledLog !== rawLogText) {
-					var isScrolledToBottom = (logTextarea.scrollHeight - logTextarea.clientHeight) <= (logTextarea.scrollTop + 30);
+				if (polledLog !== undefined && polledLog !== rawLogText) {
+					var isAtBottom = (logTextarea.scrollHeight - logTextarea.clientHeight - logTextarea.scrollTop) < 24;
 					rawLogText = polledLog;
 					updateLogDisplay();
-					if (isScrolledToBottom) {
+					if (isAtBottom)
 						logTextarea.scrollTop = logTextarea.scrollHeight;
-					}
 				}
 			});
-		}, 3);
+		}, 5);
 
 		return viewRoot;
 	},
