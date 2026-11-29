@@ -98,6 +98,7 @@ luci-app-headscale/
 ## Dependencies & Requirements
 
 - **Target System**: OpenWrt 24.10 / 25.x / SNAPSHOT (works with both `apk` and `opkg`).
+- **Architecture Note**: Although `luci-app-headscale` itself is `all`-arch, its required `headscale` backend ([`openwrt-headscale`](https://github.com/permails/openwrt-headscale)) **does NOT support 32-bit `mips` / `mipsel` (`mipsel_24kc`, e.g., MT7621)** due to upstream `modernc.org/libc` SQLite constraints. Use `x86_64` or `aarch64` targets.
 - **Package Dependencies (`LUCI_DEPENDS`)**:
   - `headscale` (from companion repo [`openwrt-headscale`](https://github.com/permails/openwrt-headscale))
   - `luci-base`
