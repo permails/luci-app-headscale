@@ -75,7 +75,7 @@ return view.extend({
 
 		o = s.taboption('general', form.Flag, 'open_firewall', _('Open Firewall Port'),
 			_('Automatically open WAN firewall ports for Headscale and embedded STUN/DERP when applied.'));
-		o.default = '0';
+		o.default = '1';
 		o.rmempty = false;
 
 		o = s.taboption('general', form.Value, 'server_url', _('Server URL'),

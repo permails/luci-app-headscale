@@ -575,6 +575,9 @@
   #maincontent .hs-panel-body .table .tr:not(.hs-empty-row) .td.cbi-section-actions .hs-actions-wrap {
     justify-content: flex-start; flex-wrap: wrap;
   }
+  #maincontent .hs-panel-body .table .tr:not(.hs-empty-row) .td.cbi-section-actions .btn {
+    flex: 0 0 auto; width: auto; max-width: none; overflow: visible;
+  }
   #maincontent .hs-panel-body .table .tr.hs-empty-row { display: block; }
   #maincontent .hs-panel-body .table .tr.hs-empty-row .td { display: block; width: 100%; }
   #modal_overlay > .modal {
