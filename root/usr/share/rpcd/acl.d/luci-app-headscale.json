@@ -1,6 +1,6 @@
 {
 	"luci-app-headscale": {
-		"description": "Grant UCI, ubus and file permissions for LuCI Headscale application",
+		"description": "Grant UCI and ubus permissions for LuCI Headscale application",
 		"read": {
 			"uci": [ "headscale", "firewall" ],
 			"ubus": {
@@ -16,12 +16,6 @@
 					"get_firewall_status"
 				],
 				"service": [ "list" ]
-			},
-			"file": {
-				"/var/etc/headscale/config.yaml": [ "read" ],
-				"/etc/headscale/acl.hujson": [ "read" ],
-				"/var/log/headscale": [ "list" ],
-				"/var/log/headscale/*": [ "read" ]
 			}
 		},
 		"write": {
@@ -38,15 +32,10 @@
 					"create_preauthkey",
 					"expire_preauthkey",
 					"set_acl",
+					"clean_log",
 					"set_firewall",
 					"sync_db"
 				]
-			},
-			"file": {
-				"/etc/headscale/acl.hujson": [ "write" ],
-				"/etc/init.d/firewall": [ "exec" ],
-				"/sbin/fw4": [ "exec" ],
-				"/sbin/fw3": [ "exec" ]
 			}
 		}
 	}
